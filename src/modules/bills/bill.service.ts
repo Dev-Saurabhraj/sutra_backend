@@ -6,6 +6,7 @@ import type { Repositories, UnitOfWork } from "../../data/unit-of-work.js";
 import { inr, round2 } from "../../shared/money.js";
 import { addDays, type Clock } from "../../shared/time.js";
 import type { ProducerProfile } from "../producers/producer.repository.js";
+import { applyBillNames, billNamesToLearn } from "../aliases/learning.js";
 import { checkBill } from "./bill-checks.js";
 import { BillSchema, type Bill, type BillImage, type BillReader } from "./bill-reader.js";
 import { sampleList } from "./sample-bills.js";
@@ -48,18 +49,22 @@ export class BillService {
     const materials = await this.repos.stock.materialBrief(producerId);
     const read = await this.reader.read(
       { image: input.image ?? null, text: input.text ?? null, sampleKey: input.sampleKey ?? null, producerState: producer.state, ownGstin: producer.gstin },
-      materials.map((m) => ({ id: m.id, name: m.name, unit: m.unit })),
+      materials.map((m) => ({ id: m.id, name: m.name, nameHi: m.nameHi, unit: m.unit })),
     );
     if (!read) {
       throw new AppError(422, "NOT_READABLE", "Could not read this bill. Take a clearer photo in good light, with the whole bill in the frame.", {
         hi: "बिल पढ़ा नहीं गया। रोशनी में, पूरा बिल फ़्रेम में रखकर साफ़ फ़ोटो लें।",
       });
     }
+    // AL1: lines this supplier printed before take the material the owner chose last time
+    const supplier = await this.findSupplier(producerId, read.bill);
+    const remembered = applyBillNames(read.bill.items, await this.repos.aliases.list(producerId, "MATERIAL"), supplier?.id ?? null, new Set(materials.map((m) => m.id)));
+    const bill: Bill = { ...read.bill, items: remembered.lines };
     const imagePath = input.image ? await this.files.save(`bills-${producerId}`, Buffer.from(input.image.base64, "base64"), input.image.mediaType.split("/")[1] ?? "jpg") : null;
     const scan = await this.repos.bills.create({
-      producerId, imagePath, sampleKey: input.sampleKey ?? null, parsed: read.bill as unknown as Prisma.InputJsonValue, parser: read.parser,
+      producerId, imagePath, sampleKey: input.sampleKey ?? null, parsed: bill as unknown as Prisma.InputJsonValue, parser: read.parser,
     });
-    return this.draft(producerId, scan.id, read.parser, read.bill, materials);
+    return this.draft(producerId, scan.id, read.parser, bill, materials, remembered.learned);
   }
 
   /**
@@ -79,7 +84,8 @@ export class BillService {
     return this.draft(producerId, scanId, scan.parser, clean, materials);
   }
 
-  private async draft(producerId: string, scanId: string, parser: string, bill: Bill, materials: Awaited<ReturnType<Repositories["stock"]["materialBrief"]>>) {
+  /** `learned`: per line, whether its material came from what the owner chose on this supplier's earlier bills. */
+  private async draft(producerId: string, scanId: string, parser: string, bill: Bill, materials: Awaited<ReturnType<Repositories["stock"]["materialBrief"]>>, learned: boolean[] = []) {
     const supplier = await this.findSupplier(producerId, bill);
     return {
       scanId,
@@ -88,6 +94,7 @@ export class BillService {
       checks: checkBill(bill),
       supplier: supplier ? { known: true, id: supplier.id, name: supplier.name } : { known: false, id: null, name: bill.supplierName },
       materials,
+      learned: bill.items.map((_, i) => learned[i] ?? false),
     };
   }
 
@@ -140,6 +147,8 @@ export class BillService {
         });
       }
       await repos.bills.linkPurchase(scanId, purchase.id);
+      // AL1: next time this supplier prints the same line, it is matched to the same material
+      for (const name of billNamesToLearn(lines, supplier.id)) await repos.aliases.learn(producerId, name);
       return { purchaseId: purchase.id, supplier: supplier.name, updated, itc: checks.itc, itcAtRisk: checks.itcAtRisk };
     });
   }

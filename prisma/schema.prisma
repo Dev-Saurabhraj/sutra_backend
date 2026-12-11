@@ -305,6 +305,7 @@ model Producer {
   workEntries    WorkEntry[]
   workerPayments WorkerPayment[]
   billScans      BillScan[]
+  aliases        Alias[]
   capacityEvents CapacityEvent[]
   caAccess       CaAccess[]
   clusterJoins   ClusterJoin[]
@@ -614,6 +615,8 @@ model VoiceEntry {
   producer    Producer    @relation(fields: [producerId], references: [id])
   transcript  String
   parsed      Json
+  /// What was understood before the owner corrected it (kept to measure and improve understanding)
+  firstParsed Json?
   parser      String // "ai:<model>" | "rules"
   confirmedAt DateTime?
   createdAt   DateTime    @default(now())
@@ -691,6 +694,33 @@ model BillScan {
   createdAt   DateTime  @default(now())
 
   @@index([producerId, createdAt])
+}
+
+enum AliasKind {
+  PRODUCT
+  MATERIAL
+}
+
+/// AL1: a name the owner taught Sutra by correcting it once. "lal wali" (said in a voice note) is this product;
+/// "Zari 2ply golden" (printed on Mahalaxmi's bills) is this material. Used before any guessing.
+model Alias {
+  id         String    @id @default(cuid())
+  producerId String
+  producer   Producer  @relation(fields: [producerId], references: [id])
+  kind       AliasKind
+  /// "" for words spoken in voice notes; a supplier id for item names printed on that supplier's bills
+  scope      String    @default("")
+  /// matching key (sound-alike, script-free): see shared/text/phrase.ts
+  phrase     String
+  /// as said or printed, for showing and for the AI prompt
+  heard      String
+  targetId   String
+  uses       Int       @default(1)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([producerId, kind, scope, phrase])
+  @@index([producerId, kind])
 }
 
 // ------------------------------------------------------------------ running costs (K2)

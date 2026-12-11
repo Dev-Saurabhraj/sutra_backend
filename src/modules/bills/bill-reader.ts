@@ -24,7 +24,7 @@ export const BillSchema = z.object({
 export type Bill = z.infer<typeof BillSchema>;
 
 export type BillImage = { base64: string; mediaType: "image/png" | "image/jpeg" | "image/webp" };
-export type MaterialHint = { id: string; name: string; unit: string };
+export type MaterialHint = { id: string; name: string; unit: string; nameHi?: string };
 
 export type BillRead = { bill: Bill; parser: string };
 

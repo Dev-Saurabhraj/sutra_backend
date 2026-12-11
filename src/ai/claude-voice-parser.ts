@@ -10,7 +10,11 @@ const SYSTEM =
   "'bani/banayi/taiyaar' means produced; 'bheji/bechi/di' to someone means sold; 'aaya/kharida' for material means purchased; " +
   "'paise mile' means payment received; 'paise diye' means payment made. " +
   "Money spent on running the place (kiraya/rent, bijli/electricity, bhada/transport, marammat/repair, packing, phone recharge, byaj/interest) is EXPENSE with party set to that cost head. " +
-  "If the product type is not named, use the most likely product from the list. " +
+  "Numbers may be spoken as words (do hazaar = 2000, dedh sau = 150, saade teen = 3.5, paune do sau = 175). " +
+  "Names may be in Devanagari or Latin letters and misheard slightly (सलीम = Salim); match them to the lists by sound. " +
+  "If an item is named earlier in the same note, later parts mean the same item. " +
+  "If the item is not named at all, or could be two items on the list, pick the likeliest and set guessed=true: the owner will be asked. " +
+  "Learned names are the owner's own words for an item: always use them, with guessed=false. " +
   "Only record what was actually said. Never invent quantities, parties or amounts.";
 
 /** Claude reads the note with structured output. Any failure returns null so the chain falls back to rules. */
@@ -50,5 +54,10 @@ function prompt(transcript: string, ctx: VoiceContext): string {
   const products = ctx.products.map((p) => `- ${p.id}: ${p.name} / ${p.nameHi}`).join("\n");
   const materials = ctx.materials.map((m) => `- ${m.id}: ${m.name} / ${m.nameHi} (${m.unit})`).join("\n");
   const workers = (ctx.workers ?? []).map((w) => `- ${w.name}`).join("\n");
-  return `Products:\n${products}\nMaterials:\n${materials}\nWorkers (money given to them is WAGE_PAID):\n${workers}\n\nVoice note: "${transcript}"`;
+  const learned = (ctx.learned ?? []).map((l) => `- "${l.heard}" = ${l.kind === "PRODUCT" ? "product" : "material"} ${l.targetId}`).join("\n");
+  return (
+    `Products:\n${products}\nMaterials:\n${materials}\nWorkers (money given to them is WAGE_PAID):\n${workers}\n` +
+    (learned ? `Learned names (the owner's own words):\n${learned}\n` : "") +
+    `\nVoice note: "${transcript}"`
+  );
 }

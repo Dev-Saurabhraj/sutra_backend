@@ -129,6 +129,28 @@ describe("reading a bill from the phone's text (no AI)", () => {
     expect(matchMaterial("Packing tape", materials)).toBe("");
   });
 
+  it("reads a handwritten-style Hindi bill: Hindi item names, Devanagari digits, कुल योग, दिनांक", () => {
+    const hiMaterials = [
+      { id: "m-zari", name: "Zari (gold)", nameHi: "ज़री", unit: "kg" },
+      { id: "m-silk", name: "Silk yarn", nameHi: "रेशम धागा", unit: "kg" },
+    ];
+    const text = [
+      "Raju Traders",
+      "बिल नं. 418 | दिनांक ०७/१२/२०२६",
+      "1 | ज़री सुनहरी | 2 | किलो | 9000 | 18000",
+      "2 | रेशम धागा | ३ | किलो | 5600 | 16800",
+      "कुल योग | 34800",
+    ].join("\n");
+    const bill = parseBillText(text, { ...ctx, materials: hiMaterials })!;
+    expect(bill.billNo).toBe("418");
+    expect(bill.billDate).toBe("2026-12-07");
+    expect(bill.items).toEqual([
+      { description: "ज़री सुनहरी", hsn: "", qty: 2, unit: "kg", rate: 9000, materialId: "m-zari" },
+      { description: "रेशम धागा", hsn: "", qty: 3, unit: "kg", rate: 5600, materialId: "m-silk" },
+    ]);
+    expect(bill).toMatchObject({ taxable: 34800, total: 34800 });
+  });
+
   it("the reader steps aside when there is no text, so the chain can fall back", async () => {
     const reader = new TextBillReader(() => new Date("2026-12-10T06:00:00Z"));
     expect(await reader.read({ image: null, text: "", sampleKey: "zari", producerState: "Madhya Pradesh" }, materials)).toBeNull();

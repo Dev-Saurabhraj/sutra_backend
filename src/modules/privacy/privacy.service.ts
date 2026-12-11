@@ -27,7 +27,7 @@ export class PrivacyService {
           include: {
             materials: true, products: { include: { recipe: true } }, ownSuppliers: true, clients: true, orders: { include: { messages: true } },
             invoices: true, ledger: true, purchases: { include: { items: true } }, workers: true, workEntries: true, workerPayments: true,
-            voiceEntries: true, capacityEvents: true, alerts: true,
+            voiceEntries: true, capacityEvents: true, alerts: true, aliases: true,
           },
         })
       : null;
@@ -49,6 +49,8 @@ export class PrivacyService {
           data: { name: "Deleted account", phone: "", story: "", upiId: null, udyamNumber: null, onboardedAt: null, marks: [] },
         });
         await tx.worker.updateMany({ where: { producerId: user.producerId }, data: { phone: null } });
+        // learned names are a convenience, not a tax record: they go with the account
+        await tx.alias.deleteMany({ where: { producerId: user.producerId } });
       }
       // access grants go with the account, on either side
       if (user.producerId) await tx.caAccess.updateMany({ where: { producerId: user.producerId }, data: { status: "REVOKED", revokedAt: this.clock.now() } });

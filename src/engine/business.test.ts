@@ -93,7 +93,7 @@ describe("running costs by voice (K2)", async () => {
   const ctx = { products: [{ id: "p1", name: "Saree", nameHi: "साड़ी" }], materials: [], workers: [{ id: "w1", name: "Salim Ansari" }] };
 
   it("a cost head plus an amount is an expense, in Hinglish or Hindi", () => {
-    expect(parseActions("bijli ka 1850 diya", ctx)).toEqual([{ kind: "EXPENSE", productId: "", materialId: "", qty: 0, amount: 1850, party: "ELECTRICITY" }]);
+    expect(parseActions("bijli ka 1850 diya", ctx)).toEqual([{ kind: "EXPENSE", productId: "", materialId: "", qty: 0, amount: 1850, party: "ELECTRICITY", guessed: false, itemWords: "" }]);
     expect(parseActions("दुकान का किराया 6000 दिया", ctx)[0]!.party).toBe("RENT");
     expect(parseActions("jaipur parcel ka bhada 400 diya", ctx)[0]!.party).toBe("TRANSPORT");
   });

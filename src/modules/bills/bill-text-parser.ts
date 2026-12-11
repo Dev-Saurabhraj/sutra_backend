@@ -6,6 +6,7 @@
 import { gstinChecksum, validateGstin } from "../../shared/gst/gstin.js";
 import { stateForCode } from "../../shared/gst/states.js";
 import { round2 } from "../../shared/money.js";
+import { asciiDigits, toLatin } from "../../shared/text/phrase.js";
 import { istDate } from "../labour/wages.js";
 import type { Bill, BillRead, BillReader, MaterialHint, ReadInput } from "./bill-reader.js";
 
@@ -33,6 +34,9 @@ export type TextParseContext = {
 };
 
 const TOLERANCE = 2; // rupees
+
+/** Words in a cell: Latin (3+ letters) or Devanagari (kachcha bills are often written in Hindi). */
+const WORDY = /[a-z]{3,}|[ऀ-ॿ]{2,}/i;
 
 // ── tokens ─────────────────────────────────────────────────────────────────
 
@@ -146,7 +150,9 @@ function supplierName(rows: string[]): string {
 
 function billNo(rows: string[]): string {
   for (const row of rows) {
-    const m = row.match(/\b(?:tax\s*)?(?:invoice|inv|bill|voucher|memo)\s*(?:no|number|num|#)\.?\s*[:.#|\-]*\s*([A-Z0-9][A-Z0-9/\-_.]*)/i);
+    const m =
+      row.match(/\b(?:tax\s*)?(?:invoice|inv|bill|voucher|memo)\s*(?:no|number|num|#)\.?\s*[:.#|\-]*\s*([A-Z0-9][A-Z0-9/\-_.]*)/i) ??
+      row.match(/(?:बिल|बीजक|रसीद)\s*(?:नं|नंबर|नम्बर|संख्या|क्रमांक)\.?\s*[:.#|\-]*\s*([A-Z0-9][A-Z0-9/\-_.]*)/i);
     if (m && /\d/.test(m[1]!)) return m[1]!.replace(/[.\-]$/, "");
   }
   return "";
@@ -171,7 +177,7 @@ function datesIn(row: string): string[] {
 }
 
 function billDate(rows: string[], today: string): string {
-  const labelled = rows.filter((r) => /\b(date|dated|dt)\b/i.test(r)).flatMap(datesIn);
+  const labelled = rows.filter((r) => /\b(date|dated|dt)\b|दिनांक|तारीख़|तारीख|तिथि/i.test(r)).flatMap(datesIn);
   const any = rows.flatMap(datesIn);
   // a bill cannot be from the future: a date after today is a misread
   return [...labelled, ...any].find((d) => d <= today) ?? today;
@@ -187,7 +193,10 @@ const KEYS: [Key, RegExp][] = [
   ["cgst", /\b(c\.?\s?gst|central\s*tax)\b/i],
   ["sgst", /\b(s\.?\s?gst|ut\.?\s?gst|state\s*tax)\b/i],
   ["grand", /\b(grand\s*total|net\s*(amount|amt|payable|total)|total\s*(amount|amt|invoice|value)|invoice\s*(total|value|amount)|amount\s*payable|bill\s*amount|payable)\b/i],
+  // Hindi bills: "कुल योग" / "कुल रक़म" is the grand total; "कुल" or "योग" alone a total (no \b: it is ASCII-only)
+  ["grand", /(कुल\s*(योग|रक़म|रकम|राशि)|टोटल)/],
   ["total", /\btotal\b/i],
+  ["total", /(कुल|योग|जोड़)/],
 ];
 
 /** Split a row at each money keyword; the amount for a keyword is the last figure before the next keyword. */
@@ -216,6 +225,7 @@ const UNITS: Record<string, string> = {
   box: "box", boxes: "box", roll: "roll", rolls: "roll", bundle: "bundle", bundles: "bundle", cone: "cone", cones: "cone",
   dozen: "dozen", doz: "dozen", dz: "dozen", set: "set", sets: "set", pair: "pair", pairs: "pair", bag: "bag", bags: "bag",
   packet: "packet", pkt: "packet", pkts: "packet", ton: "ton", tonne: "ton", qtl: "quintal", quintal: "quintal", sqft: "sqft", ft: "ft",
+  किलो: "kg", ग्राम: "g", मीटर: "m", लीटर: "l", पीस: "pcs", नग: "pcs", दर्जन: "dozen", बंडल: "bundle", बोरी: "bag", पैकेट: "packet", कोन: "cone",
 };
 const unitOf = (raw: string) => UNITS[raw.toLowerCase().replace(/\.$/, "")];
 
@@ -251,9 +261,9 @@ function itemRow(row: string, carried: string): Omit<Item, "materialId"> | null 
     .map((t) => t.raw)
     .join(" ")
     .trim();
-  let description = /[a-z]{3,}/i.test(words) ? words : carried;
+  let description = WORDY.test(words) ? words : carried;
   description = description.replace(/^[\s|.\-]+|[\s|.\-]+$/g, "");
-  if (!/[a-z]{2,}/i.test(description)) return null;
+  if (!/[a-z]{2,}|[ऀ-ॿ]{2,}/i.test(description)) return null;
   // bills print Qty before Rate
   return { description, hsn: hsnTok?.raw ?? "", qty: at[hit.q]!.t.num!, unit: unitTok ? unitOf(unitTok.raw)! : "", rate: at[hit.r]!.t.num! };
 }
@@ -261,18 +271,22 @@ function itemRow(row: string, carried: string): Omit<Item, "materialId"> | null 
 // ── materials ──────────────────────────────────────────────────────────────
 
 const STOP = new Set(["the", "and", "for", "with", "per", "pure", "best", "new", "quality", "grade", "type", "no"]);
-const words = (s: string) => (s.toLowerCase().match(/[a-z]{3,}/g) ?? []).filter((w) => !STOP.has(w));
+/** Latin words of a name; Hindi is written in Latin letters first, so "ज़री धागा" meets "Zari". */
+const words = (s: string) => (toLatin(s).toLowerCase().match(/[a-z]{3,}/g) ?? []).filter((w) => !STOP.has(w));
 
-/** The producer's material this bill line is, when the names share a real word ("Zari Thread (Gold)" ↔ "Zari"). */
+function nameScore(desc: string[], name: string[]): number {
+  if (!name.length) return 0;
+  const shared = name.filter((w) => desc.some((d) => d === w || (w.length >= 4 && (d.startsWith(w) || w.startsWith(d)))));
+  return shared.length ? shared.length / name.length + shared.length * 0.1 : 0;
+}
+
+/** The producer's material this bill line is, when the names share a real word ("Zari Thread (Gold)" ↔ "Zari", "ज़री" ↔ "ज़री"). */
 export function matchMaterial(description: string, materials: MaterialHint[]): string {
   const desc = words(description);
   let best: { id: string; score: number } | null = null;
   for (const m of materials) {
-    const name = words(m.name);
-    if (!name.length) continue;
-    const shared = name.filter((w) => desc.some((d) => d === w || (w.length >= 4 && (d.startsWith(w) || w.startsWith(d)))));
-    const score = shared.length / name.length + shared.length * 0.1;
-    if (shared.length && (!best || score > best.score)) best = { id: m.id, score };
+    const score = Math.max(nameScore(desc, words(m.name)), m.nameHi ? nameScore(desc, words(m.nameHi)) : 0);
+    if (score > 0 && (!best || score > best.score)) best = { id: m.id, score };
   }
   return best?.id ?? "";
 }
@@ -283,7 +297,7 @@ export function matchMaterial(description: string, materials: MaterialHint[]): s
 export function parseBillText(text: string, ctx: TextParseContext): Bill | null {
   const rows = text
     .split(/\r?\n/)
-    .map((r) => r.replace(/\s+/g, " ").trim())
+    .map((r) => asciiDigits(r).replace(/\s+/g, " ").trim())
     .filter(Boolean);
   if (!rows.length) return null;
 
@@ -301,7 +315,7 @@ export function parseBillText(text: string, ctx: TextParseContext): Bill | null 
     if (item) {
       items.push({ ...item, materialId: matchMaterial(item.description, ctx.materials) });
       carried = "";
-    } else if (!money(tokens(row)).length && /[a-z]{3,}/i.test(row)) {
+    } else if (!money(tokens(row)).length && WORDY.test(row)) {
       carried = row.replace(/\|/g, " "); // a description wrapped onto its own line, figures on the next
     }
   }

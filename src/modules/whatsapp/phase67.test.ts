@@ -12,7 +12,7 @@ describe("karigar wages by voice (P23)", () => {
   };
 
   it("a karigar's name plus diye is a wage payment", () => {
-    expect(parseActions("salim ko 2000 diye", ctx)).toEqual([{ kind: "WAGE_PAID", productId: "", materialId: "", qty: 0, amount: 2000, party: "Salim Ansari" }]);
+    expect(parseActions("salim ko 2000 diye", ctx)).toEqual([{ kind: "WAGE_PAID", productId: "", materialId: "", qty: 0, amount: 2000, party: "Salim Ansari", guessed: false, itemWords: "" }]);
   });
 
   it("a supplier payment stays a khata payment", () => {

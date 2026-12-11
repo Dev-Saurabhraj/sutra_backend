@@ -99,6 +99,12 @@ export class WhatsAppBot {
     }
     try {
       const p = await this.voice.preview(producerId, text);
+      const unsure = p.actions.find((a) => a.guessed && a.pick);
+      if (unsure?.pick && !p.actions.some((a) => a.blocked)) {
+        // no tap-to-choose in a chat: ask for the note again, naming the item
+        const names = unsure.pick.options.slice(0, 6).map((o) => o.nameHi).join(" / ");
+        return `❓ कौन सा माल? (${names})\nमाल का नाम लेकर फिर से भेजें।`;
+      }
       if (!p.canSave) return `⚠️ ${p.actions.map((a) => a.blocked?.hi ?? a.labelHi).join("\n")}`;
       this.pending.set(producerId, { entryId: p.entryId, at: Date.now() });
       const lines = p.actions.map((a) => `• ${a.labelHi}${a.effectHi ? ` (${a.effectHi})` : ""}${a.warningHi ? ` ⚠️ ${a.warningHi}` : ""}`);
