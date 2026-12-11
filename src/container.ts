@@ -59,6 +59,8 @@ import { KeyhopperBrain } from "./agents/keyhopper-brain.js";
 import { ClaudeBrain } from "./agents/claude-brain.js";
 import { AgentRunner } from "./agents/agent-runner.js";
 import { AgentInboxRepository } from "./agents/agent-inbox.repository.js";
+import { AgentChores } from "./agents/agent-chores.js";
+import { AdvanceReminder } from "./agents/advance-reminder.js";
 import { postgresCheckpointer } from "./agents/checkpointer.js";
 
 export type Container = {
@@ -158,15 +160,21 @@ export function buildContainer(env: Env, logger: Logger, clock: Clock = systemCl
   const agentBrains = [KeyhopperBrain.fromEnv(process.env, logger), env.aiEnabled ? new ClaudeBrain(env.ANTHROPIC_API_KEY, logger) : null];
   const agentBrain: AgentBrain = new ChainBrain(agentBrains.filter((b): b is NonNullable<typeof b> => b !== null));
   const agentRepo = new AgentRepository(prisma);
+  const agentDeps = { repo: agentRepo, journal: new AgentJournal(agentRepo, logger), brain: agentBrain, repos, market, orders, quotes, stock, cluster, whatsapp: waSender, clock };
+  const agentInbox = new AgentInboxRepository(prisma);
   const agents = env.SUTRA_AGENTS === "on"
     ? new AgentRunner(
-        { repo: agentRepo, journal: new AgentJournal(agentRepo, logger), brain: agentBrain, repos, market, orders, quotes, stock, cluster, whatsapp: waSender, clock },
+        agentDeps,
         () => postgresCheckpointer(env.DATABASE_URL),
         env.AGENT_BUSINESS_PHONE,
         logger,
-        new AgentInboxRepository(prisma),
+        agentInbox,
         // how long a crashed instance's agent work waits before another picks it up (the soak test shortens it)
         { leaseMs: Number(process.env.AGENT_LEASE_MS) || undefined },
+        new AgentChores(agentInbox, new AdvanceReminder(agentDeps), clock, logger, {
+          remindMs: Number(process.env.ADVANCE_REMIND_MS) || undefined,
+          graceMs: Number(process.env.AGENT_GRACE_MS) || undefined,
+        }),
       )
     : null;
   agents?.register(bus);

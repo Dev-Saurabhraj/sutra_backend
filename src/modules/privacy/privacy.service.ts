@@ -32,9 +32,13 @@ export class PrivacyService {
         })
       : null;
     const buyer = user.buyerId ? await this.db.buyer.findUnique({ where: { id: user.buyerId }, include: { orders: { include: { messages: true, invoices: true } } } }) : null;
+    // what this phone sent to a business on WhatsApp, as stored for the order agents
+    const whatsappMessages = await this.db.inboundMessage.findMany({
+      where: { fromPhone: user.phone }, select: { text: true, status: true, receivedAt: true, handledAt: true }, orderBy: { receivedAt: "asc" },
+    });
     return {
       filename: `sutra-data-${this.clock.now().toISOString().slice(0, 10)}.json`,
-      data: { exportedAt: this.clock.now(), format: "sutra-export-v1", user, producer, buyer },
+      data: { exportedAt: this.clock.now(), format: "sutra-export-v1", user, producer, buyer, whatsappMessages },
     };
   }
 
@@ -58,6 +62,8 @@ export class PrivacyService {
       if (user.buyerId) await tx.buyer.update({ where: { id: user.buyerId }, data: { name: "Deleted account", phone: "" } });
       await tx.refreshToken.deleteMany({ where: { userId } });
       await tx.otpChallenge.deleteMany({ where: { phone: user.phone } });
+      // WhatsApps this phone sent to the order agents are conversation, not tax records: they go too
+      await tx.inboundMessage.deleteMany({ where: { fromPhone: user.phone } });
       await tx.user.delete({ where: { id: userId } });
     });
     return { deleted: true, kept: TAX_RECORD_NOTE, keptHi: TAX_RECORD_NOTE_HI };

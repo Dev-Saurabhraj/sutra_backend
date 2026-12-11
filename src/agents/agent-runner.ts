@@ -4,6 +4,7 @@ import { Command, type BaseCheckpointSaver } from "@langchain/langgraph";
 import type { Logger } from "../core/logger.js";
 import type { EventBus } from "../events/event-bus.js";
 import type { BuyerDesk, IncomingText } from "../modules/whatsapp/whatsapp.js";
+import type { AgentChores } from "./agent-chores.js";
 import type { AgentInboxRepository, InboundRow } from "./agent-inbox.repository.js";
 import { looksLikeOrder, utrIn } from "./buyer-intake.js";
 import { buildOrderGraph, type OrderGraph } from "./order-graph.js";
@@ -46,6 +47,8 @@ export class AgentRunner implements BuyerDesk {
     private readonly logger: Logger,
     private readonly inbox: AgentInboxRepository,
     options: RunnerOptions = {},
+    /** Housekeeping each sweep runs after recovery: missed owner actions, the advance reminder, old messages. */
+    private readonly chores?: AgentChores,
   ) {
     this.instance = options.instance ?? `${hostname()}-${process.pid}-${randomBytes(3).toString("hex")}`;
     this.leaseMs = options.leaseMs ?? 60_000;
@@ -261,6 +264,19 @@ export class AgentRunner implements BuyerDesk {
       this.logger.info({ threadId: thread.id, orderCode: thread.orderCode }, "picking up order agents a restart cut off");
       await this.recoverThread(thread.id);
     }
+    await this.chores?.run({
+      withLease: async (threadId, job) => {
+        if (!(await this.takeLease(threadId))) return false;
+        try {
+          await job();
+          return true;
+        } finally {
+          await this.inbox.dropLease(threadId, this.instance).catch(() => undefined);
+        }
+      },
+      resume: (threadId, event) => this.resume(threadId, event),
+      state: async (threadId) => (await (await this.compiled()).getState({ configurable: { thread_id: threadId } })).values as OrderStateT,
+    });
   }
 
   private async recoverInbound(msg: InboundRow): Promise<Outcome> {

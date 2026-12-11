@@ -11,6 +11,15 @@ export function advancePct(total: number, marginShare: number): number {
   return total >= 100_000 ? 30 : 20;
 }
 
+/** The one polite nudge when an advance asked days ago has not come: the same UPI link as the ask. */
+export function advanceReminderText(p: { code: string; amount: number; upiId: string; link: string }): { en: string; hi: string } {
+  return {
+    en: `Namaste 🙏 A gentle reminder for order ${p.code}: the advance of ${inr(p.amount)} has not reached us yet. ` +
+      `Please pay to UPI ${p.upiId}:\n${p.link}\nThen reply with the 12-digit UPI reference (UTR). Production starts as soon as it arrives.`,
+    hi: `${p.code}: ${inr(p.amount)} एडवांस अभी नहीं आया, ख़रीदार को एक बार याद दिलाया (वही UPI लिंक)।`,
+  };
+}
+
 /** Finance & compliance: price floor, advance, invoice and e-way bill, payment matching, closing the books. */
 export class FinanceAgent extends Agent {
   protected readonly agent = "FINANCE" as const;

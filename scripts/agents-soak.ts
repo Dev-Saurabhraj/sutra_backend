@@ -308,6 +308,42 @@ async function scenarios() {
   const rThreads = await db.agentThread.count({ where: { buyerPhone: R, createdAt: { gt: t0 } } });
   check(copies === 1 && rThreads === 1, `3 deliveries of ${wamid} → ${copies} stored, ${rThreads} order thread(s)`, `POST the same webhook (same message id) 3 times, 2 at once`);
 
+  section("11 · the owner's Accept was saved but its event was lost");
+  const O = phone(15);
+  const o = await newOrder(O, "Need 5 chanderi dupattas by 18 Mar", "order for the lost Accept");
+  if (o?.waitingFor === "OWNER_DECISION" && o.orderCode) {
+    // what a crash between the app saving Accept and the agents hearing of it leaves: order CONFIRMED, graph still asking
+    await db.$executeRaw`UPDATE "Order" SET status = 'CONFIRMED', "updatedAt" = now() - interval '10 minutes' WHERE code = ${o.orderCode}`;
+    const caught = await settle(byId(o.id), (x) => x.waitingFor !== "OWNER_DECISION", LEASE_MS * 5 + WAIT_MS);
+    check(caught?.waitingFor === "ADVANCE", `a sweep caught up with the Accept → ${describe(caught)}`,
+      `${o.orderCode} WAITING/OWNER_DECISION, set the order CONFIRMED 10 min ago in the DB (no event): expect the agents to move on to ADVANCE`);
+
+    section("12 · advance asked 3 days ago, not paid → one reminder");
+    if (caught?.waitingFor === "ADVANCE") {
+      await db.$executeRaw`UPDATE "Order" SET "advanceRequestedAt" = now() - interval '3 days' WHERE code = ${o.orderCode}`;
+      const end = Date.now() + LEASE_MS * 5 + WAIT_MS;
+      while (Date.now() < end && !(await db.agentStep.findFirst({ where: { threadId: o.id, action: "reminded advance" } }))) await sleep(500);
+      await sleep(LEASE_MS * 2); // a few more sweeps: none may remind again
+      const reminders = await db.agentStep.count({ where: { threadId: o.id, action: "reminded advance" } });
+      const told = await db.agentStep.findFirst({ where: { threadId: o.id, action: "whatsapp → buyer", detail: { contains: "gentle reminder" } } });
+      check(reminders === 1 && told, `${reminders} reminder sent${told ? ", with the UPI link" : ""}`,
+        `${o.orderCode} at ADVANCE, advanceRequestedAt set 3 days back: expect exactly one "reminded advance" step and one WhatsApp`);
+      const still = await db.agentThread.findUnique({ where: { id: o.id } });
+      check(still?.status === "WAITING" && still.waitingFor === "ADVANCE", `the order still waits for its advance (${describe(still)})`, "as above");
+    }
+  } else note("skipped 11 and 12: the order did not reach the owner's decision");
+
+  section("13 · handled buyer messages older than 90 days are removed");
+  const old = await db.inboundMessage.create({
+    data: { fromPhone: phone(16), text: "old soak message", status: "DONE", receivedAt: new Date(Date.now() - 100 * 86_400_000), handledAt: new Date(Date.now() - 100 * 86_400_000) },
+  });
+  const fresh = await db.inboundMessage.create({ data: { fromPhone: phone(16), text: "recent soak message", status: "DONE", handledAt: new Date() } });
+  const purgeEnd = Date.now() + LEASE_MS * 3;
+  while (Date.now() < purgeEnd && (await db.inboundMessage.findUnique({ where: { id: old.id } }))) await sleep(500);
+  const kept = await db.inboundMessage.findUnique({ where: { id: fresh.id } });
+  check(!(await db.inboundMessage.findUnique({ where: { id: old.id } })) && kept, "a 100-day-old message was purged, a new one kept",
+    "insert a DONE InboundMessage received 100 days ago: expect the next sweep to delete it");
+
   section("10 · the live demo was not touched");
   for (const d of demo) {
     const now = await db.agentThread.findUnique({ where: { id: d.id } });
