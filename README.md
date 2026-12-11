@@ -153,6 +153,12 @@ Errors are always `{ "error": { "code", "message", "details"? } }`.
 Bill, dispatch and catalog photos are saved through the `FileStore` interface (`LocalFileStore` → `uploads/`, a Docker volume). Swap in cloud
 storage by adding another implementation in `container.ts`. Demo bill images live in `assets/samples/`.
 
+## Labour
+
+Wages follow the Code on Wages, 2019: daily wages are due same day, weekly wages by Saturday, monthly wages by the
+7th of the next month. When a worker has a pending advance (peshgi), part of each wage payment is adjusted against it;
+that recovery is capped at 50% of the current pay period's earnings. See `modules/labour/wages.ts` for the pure rules.
+
 ## AI
 
 Set `ANTHROPIC_API_KEY` to let Claude (`claude-opus-5-5`, structured output, low effort, server-side refusal fallback)

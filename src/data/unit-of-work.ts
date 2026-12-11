@@ -6,11 +6,11 @@ import { StockRepository } from "../modules/stock/stock.repository.js";
 import { KhataRepository } from "../modules/khata/khata.repository.js";
 import { AlertRepository } from "../modules/alerts/alert.repository.js";
 import { InvoiceRepository } from "../modules/invoices/invoice.repository.js";
+import { LabourRepository } from "../modules/labour/labour.repository.js";
 import { OrderRepository } from "../modules/orders/order.repository.js";
 import { VoiceRepository } from "../modules/voice/voice.repository.js";
 import { CounterRepository } from "./counter.repository.js";
 import { PartnerRepository } from "../modules/inventory/partner.repository.js";
-import { LabourRepository } from "../modules/labour/labour.repository.js";
 import { BillRepository } from "../modules/bills/bill.repository.js";
 import { CapacityRepository } from "../modules/capacity/capacity.repository.js";
 import { MarketRepository } from "../modules/market/market.repository.js";
@@ -25,11 +25,11 @@ export type Repositories = {
   khata: KhataRepository;
   alerts: AlertRepository;
   invoices: InvoiceRepository;
+  labour: LabourRepository;
   orders: OrderRepository;
   voice: VoiceRepository;
   counters: CounterRepository;
   partners: PartnerRepository;
-  labour: LabourRepository;
   bills: BillRepository;
   capacity: CapacityRepository;
   market: MarketRepository;
@@ -45,11 +45,11 @@ export function createRepositories(db: DbClient): Repositories {
     khata: new KhataRepository(db),
     alerts: new AlertRepository(db),
     invoices: new InvoiceRepository(db),
+    labour: new LabourRepository(db),
     orders: new OrderRepository(db),
     voice: new VoiceRepository(db),
     counters: new CounterRepository(db),
     partners: new PartnerRepository(db),
-    labour: new LabourRepository(db),
     bills: new BillRepository(db),
     capacity: new CapacityRepository(db),
     market: new MarketRepository(db),
