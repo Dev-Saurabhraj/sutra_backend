@@ -327,6 +327,7 @@ function renderTabs(){
 }
 function renderOrder(){
   const o=S.story?.order, box=$("orderCard");
+  if(!o&&S.pending){ box.innerHTML=`<div class="grow"><h1>New WhatsApp from a buyer…</h1><div class="sub">Sales is reading it and opening the order.</div></div><span class="stamp low">incoming</span>`; return; }
   if(!o){ box.innerHTML=`<div class="grow"><h1>No order yet</h1><div class="sub">Send a buyer message below, or pick an order above.</div></div>`; return; }
   const by=o.wantedBy?new Date(o.wantedBy).toLocaleDateString("en-IN",{day:"numeric",month:"short"}):"";
   const stamp={QUOTED:["quoted","due"],CONFIRMED:["confirmed","ok"],IN_PRODUCTION:["on the looms","low"],DISPATCHED:["dispatched","ok"],DELIVERED:["delivered","ok"],DECLINED:["declined","crit"]}[o.status]??[o.status,"ink"];
@@ -468,13 +469,29 @@ function renderAll(){ renderTabs(); renderOrder(); renderBuyer(); renderOwner();
 
 // ---------------------------------------------------------------- data flow
 const queue=[]; let draining=false;
-async function drain(){ if(draining) return; draining=true; while(queue.length){ const fn=queue.shift(); await fn(); } draining=false; }
+// One bad event must never freeze the board in front of an audience: log it and carry on with the next.
+async function drain(){ if(draining) return; draining=true; while(queue.length){ const fn=queue.shift(); try{ await fn(); }catch(err){ console.error("mission-control:",err); } } draining=false; }
 function applyStep(s,animate){ if(S.seen.has(s.id)) return; S.seen.add(s.id); S.steps.push(s); if(animate) animateStep(s); }
 function applyMessage(m){ if(S.seen.has(m.id)) return; S.seen.add(m.id); S.messages.push(m); }
 function applyAlert(a,animate){ if(S.seen.has(a.id)) return; S.seen.add(a.id); S.alerts.push(a); if(animate) notify(a); }
 
-async function focusOrder(code,animateLast){
+// A new conversation's first steps arrive before the order exists (no code yet): show them on a clean board, then adopt
+// the order's code when it appears, without resetting what has already been animated.
+function startPending(){
   S.replayToken++; S.replaying=false; setMode();
+  S.pending=true; S.focus=null; S.story=null; S.steps=[]; S.messages=[]; S.alerts=[]; S.seen=new Set(); renderAll();
+}
+function adopt(code){
+  S.pending=false; S.focus=code;
+  queue.push(async()=>{
+    const story=await (await fetch(`/api/order/${encodeURIComponent(code)}`)).json();
+    if(S.focus!==code) return;
+    S.story=story; story.messages.forEach(applyMessage); story.alerts.forEach(a=>applyAlert(a,false)); // steps keep coming live
+    renderAll(); history.replaceState(null,"",`?order=${encodeURIComponent(code)}`);
+  }); drain();
+}
+async function focusOrder(code,animateLast){
+  S.replayToken++; S.replaying=false; S.pending=false; setMode();
   S.focus=code; S.steps=[]; S.messages=[]; S.alerts=[]; S.seen=new Set();
   if(!code){ S.story=null; renderAll(); return; }
   const story=await (await fetch(`/api/order/${encodeURIComponent(code)}`)).json();
@@ -515,6 +532,12 @@ function onEvent(e){
     return; }
   if(e.type==="order"){ if(S.story&&e.order?.code===S.focus){ S.story.order=e.order; renderOrder(); renderStages(); } return; }
   if(S.replaying) return;
+  if(e.type==="step"&&!e.order){
+    if(e.action==="new WhatsApp"&&$("follow").checked) startPending();
+    if(S.pending) queue.push(async()=>{ applyStep(e,true); await sleep(420); renderBuyer(); renderLedger(); renderStages(); renderNums(); }), drain();
+    return;
+  }
+  if(S.pending&&e.order&&(e.type==="step"||e.type==="message")) adopt(e.order);
   if(e.order!==S.focus){
     if(e.type==="step"&&e.action==="new WhatsApp"&&$("follow").checked) queue.push(()=>focusOrder(e.order,true)), drain();
     return;
