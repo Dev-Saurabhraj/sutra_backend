@@ -605,6 +605,8 @@ model Message {
   text       String
   textHi     String?
   textEn     String?
+  /// Owner-only note (the agents' plan with floor and margin): never shown to the buyer.
+  internal   Boolean       @default(false)
   createdAt  DateTime      @default(now())
 }
 

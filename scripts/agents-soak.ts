@@ -136,6 +136,9 @@ async function settle(get: () => Promise<Thread | null>, want: (t: Thread) => bo
 
 const byId = (id: string) => () => db.agentThread.findUnique({ where: { id } });
 const stepSince = (threadId: string, action: string, since: Date) => db.agentStep.findFirst({ where: { threadId, action, createdAt: { gt: since } } });
+/** SALES "offered deal" / "countered": "… buyer ₹3200 → we offer WITH_CLUSTER ₹3380 / OWN_LATER ₹3200 per piece". */
+const offersIn = (detail: string) => new Map([...(detail.split("→")[1] ?? detail).matchAll(/(\w+) ₹(\d+)/g)].map((m) => [m[1]!, Number(m[2])]));
+const buyerIn = (detail: string) => Number(/buyer ₹(\d+) →/.exec(detail)?.[1] ?? NaN);
 const describe = (t: Thread | null) => (t ? `${t.status}${t.waitingFor ? `/${t.waitingFor}` : ""}${t.orderCode ? ` ${t.orderCode}` : ""}` : "no thread");
 
 /** New order from a new buyer → wait until the owner (or the deal desk) has something to answer. */
@@ -344,6 +347,27 @@ async function scenarios() {
   check(!(await db.inboundMessage.findUnique({ where: { id: old.id } })) && kept, "a 100-day-old message was purged, a new one kept",
     "insert a DONE InboundMessage received 100 days ago: expect the next sweep to delete it");
 
+  section("14 · a price between the two options: never offered below the buyer's own price");
+  const H = phone(17);
+  t0 = new Date();
+  await whatsapp(H, "Need 400 cotton sarees by 30 Jan, best price 3000 per piece");
+  let h = await settle(() => latest(H, t0));
+  const priced = h ? await db.agentStep.findFirst({ where: { threadId: h.id, action: "priced options" } }) : null;
+  const laterAsk = Number(/OWN_LATER: [^·]*ask ₹(\d+)/.exec(priced?.detail ?? "")?.[1] ?? NaN);
+  if (h?.waitingFor === "NEGOTIATION" && laterAsk > 0) {
+    // above what the later option asks, below what the on-time option would come down to: the old code offered OWN_LATER under it
+    const p = laterAsk + 100;
+    t0 = new Date();
+    await whatsapp(H, `Can you do ${p}? need all by 30 Jan`);
+    h = await settle(byId(h.id), (x) => x.updatedAt > t0);
+    const c = h ? await stepSince(h.id, "countered", t0) : null;
+    const offers = offersIn(c?.detail ?? "");
+    const said = h?.orderCode ? await db.message.findFirst({ where: { order: { code: h.orderCode }, sender: "SUTRA", createdAt: { gt: t0 } }, orderBy: { createdAt: "desc" } }) : null;
+    check(c && offers.size > 0 && [...offers.values()].every((v) => v >= p) && offers.get("OWN_LATER") === p && said?.textEn?.includes("works only with the later delivery"),
+      `buyer ₹${p} → ${[...offers].map(([k, v]) => `${k} ₹${v}`).join(" / ") || c?.detail || "no counter"}, later option at the buyer's price`,
+      `${H}: 400 cotton sarees by 30 Jan at ₹3000, then "Can you do ${p}? need all by 30 Jan" (OWN_LATER ask ₹${laterAsk})`);
+  } else note(`skipped 14: no two-option haggle (${describe(h)}${priced ? "" : ", no priced options"})`);
+
   section("10 · the live demo was not touched");
   for (const d of demo) {
     const now = await db.agentThread.findUnique({ where: { id: d.id } });
@@ -390,6 +414,9 @@ async function invariants() {
   const said = await db.message.groupBy({ by: ["orderId"], where: { orderId: { in: mains.map((o) => o.id) }, sender: "SUTRA" }, _count: true });
   const silent = mains.filter((o) => !said.some((s) => s.orderId === o.id));
   check(silent.length === 0, "every soak order has a Sutra message in its chat", `no SUTRA message on ${silent.map((o) => o.code).join(", ")}`);
+  const haggles = await db.agentStep.findMany({ where: { threadId: { in: threads.map((t) => t.id) }, action: { in: ["offered deal", "countered"] } } });
+  const under = haggles.filter((x) => [...offersIn(x.detail).values()].some((v) => v < buyerIn(x.detail)));
+  check(under.length === 0, `no offer or counter below the buyer's own price (${haggles.length} checked)`, `undercut: ${under.map((x) => x.detail).join(" | ")}`);
   for (const m of mains.filter((o) => o.parentCode === `DEAL-${o.code}`)) {
     const kids = children.filter((c) => c.parentCode === m.parentCode);
     const shared = kids.reduce((n, c) => n + c.qty, 0);

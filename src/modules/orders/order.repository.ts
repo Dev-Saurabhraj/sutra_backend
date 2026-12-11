@@ -1,6 +1,7 @@
 import type { MessageSender, OrderChannel, OrderStatus, Prisma } from "@prisma/client";
 import { num, type DbClient } from "../../core/db.js";
 import type { OpenOrderLoad } from "../../engine/quote.js";
+import { buyerText } from "../market/buyer-messages.js";
 
 const orderInclude = {
   product: { select: { id: true, name: true, nameHi: true, palette: true, imageUrl: true, price: true, stock: true, unitsPerMachinePerWeek: true } },
@@ -62,13 +63,14 @@ export class OrderRepository {
   async listForBuyer(buyerId: string, take = 50) {
     const rows = await this.db.order.findMany({
       where: { buyerId },
-      include: { ...orderInclude, producer: { select: makerBrief }, messages: { orderBy: { createdAt: "desc" }, take: 1 } },
+      // owner-only notes never reach the buyer, not even as the list's preview line
+      include: { ...orderInclude, producer: { select: makerBrief }, messages: { where: { internal: false }, orderBy: { createdAt: "desc" }, take: 3 } },
       orderBy: { createdAt: "desc" },
       take,
     });
     return rows.map((o) => {
-      const m = o.messages[0];
-      return { ...toRow(o), maker: o.producer, lastMessage: m ? { text: m.textEn ?? m.text, sender: m.sender } : null };
+      const m = o.messages.find((x) => buyerText(x) !== null);
+      return { ...toRow(o), maker: o.producer, lastMessage: m ? { text: buyerText(m)!, sender: m.sender } : null };
     });
   }
 
@@ -115,11 +117,18 @@ export class OrderRepository {
     return rows.map((o) => ({ productId: o.productId, qty: o.qty, productStock: o.product.stock, unitsPerMachinePerWeek: o.product.unitsPerMachinePerWeek }));
   }
 
+  /** The whole chat, owner-only notes included (the maker's view). */
   messages(orderId: string) {
     return this.db.message.findMany({ where: { orderId }, orderBy: { createdAt: "asc" } });
   }
 
-  addMessage(data: { producerId: string; orderId: string; sender: MessageSender; text: string; textHi: string | null; textEn: string | null }) {
+  /** The chat without owner-only notes (the buyer's view; buyerMessages() then picks what each row shows). */
+  buyerMessages(orderId: string) {
+    return this.db.message.findMany({ where: { orderId, internal: false }, orderBy: { createdAt: "asc" } });
+  }
+
+  /** internal = an owner-only note (the agents' plan with floor and margin): kept out of every buyer view. */
+  addMessage(data: { producerId: string; orderId: string; sender: MessageSender; text: string; textHi: string | null; textEn: string | null; internal?: boolean }) {
     return this.db.message.create({ data });
   }
 

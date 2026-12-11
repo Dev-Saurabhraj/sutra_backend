@@ -52,7 +52,8 @@ export class Orchestrator extends Agent {
         : { hi: `${onTime} तारीख़ तक, पूरे ${o.qty} ${hiDay(option.deliverBy)} तक`, en: `${onTime} by the date, all ${o.qty} by ${enDay(option.deliverBy)}` };
     const hi = `🤖 Sutra ने तैयार किया: ${buyer} को ${o.qty} ${o.product.nameHi} ${hiDay(o.wantedBy?.toISOString())} तक चाहिए। ${deal.hi}${when2.hi}। ${buy.hi}। ${money.hi}। मंज़ूर करें तो Sutra एडवांस माँगेगा और माल का ऑर्डर भेजेगा${partners.length ? ", और बुनकरों को काम भेजेगा" : ""}।`;
     const en = `Sutra prepared: ${buyer} wants ${o.qty} ${o.product.name} by ${enDay(o.wantedBy?.toISOString())}. ${deal.en}${when2.en}; ${buy.en}; ${money.en}. Accept and Sutra asks the advance and orders the materials${partners.length ? ", and sends the partner weavers their work" : ""}.`;
-    await this.d.repos.orders.addMessage({ producerId: s.producerId, orderId: o.id, sender: "SUTRA", text: hi, textHi: hi, textEn: en });
+    // the owner's plan (floor, margin, who weaves what) is for the owner only: internal keeps it out of the buyer's view
+    await this.d.repos.orders.addMessage({ producerId: s.producerId, orderId: o.id, sender: "SUTRA", text: hi, textHi: hi, textEn: en, internal: true });
     await this.d.repos.alerts.create({
       producerId: s.producerId, kind: "ORDER", route: `/order/${o.code}`,
       title: `Plan ready for ${o.code}: ${o.qty} ${o.product.name} for ${buyer}. Accept?`,

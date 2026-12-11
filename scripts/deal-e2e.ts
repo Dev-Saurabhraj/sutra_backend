@@ -1,17 +1,38 @@
 // AG2 end-to-end check (Deal desk): a buyer wants more sarees by a date than Rohit's 40 looms can make and haggles on
 // WhatsApp. Drives the deal through the running API the way the buyer and the owner would and checks the agents asked
-// the cluster, priced options, haggled above the floor, revised the proforma and shared the work after Accept.
-//   npm run deal:e2e   (API must be running; npm run demo:prep first for a clean log)
+// the cluster, priced options, haggled above the floor (never below the buyer's own price), revised the proforma and
+// shared the work after Accept.
+//   npm run deal:e2e   (API must be running; npm run demo:prep -- --reset-demo-orders first for a clean log)
+//   npm run deal:e2e -- --qty 400 --by "30 Jan" --open 3000 --counter 3200 --final 3350 --from +91…   (the defaults)
 // Uses Saanjh Studio (+919700000003) so Kaveri Boutique (live demo) and Neel Textiles (agents:e2e) stay clean.
 import { PrismaClient } from "@prisma/client";
 
 const API = process.env.SUTRA_API ?? `http://localhost:${process.env.PORT ?? 4000}`;
 const OWNER = "+919800000001";
-const BUYER = process.argv.includes("--from") ? process.argv[process.argv.indexOf("--from") + 1]! : "+919700000003";
-const TARGET = 2800; // the buyer's opening price per piece
-const OPENING = `Need 500 cotton sarees by 30 Dec, best price ${TARGET} per piece`;
-const COUNTER = "Can you do 2950? need all by 30 Dec";
-const CLOSE = "ok done, go ahead";
+const arg = (flag: string, fallback: string) => (process.argv.includes(flag) ? process.argv[process.argv.indexOf(flag) + 1]! : fallback);
+const BUYER = arg("--from", "+919700000003");
+const QTY = Number(arg("--qty", "400"));
+const BY = arg("--by", "30 Jan"); // as the agents print dates ("30 Jan")
+const TARGET = Number(arg("--open", "3000")); // the buyer's opening price per piece
+const SECOND = Number(arg("--counter", "3200"));
+const FINAL = Number(arg("--final", "3350"));
+const OPENING = `Need ${QTY} cotton sarees by ${BY}, best price ${TARGET} per piece`;
+const COUNTER = `Can you do ${SECOND}? need all by ${BY}`;
+const CLOSE = `${FINAL} for option 1, last price`;
+const FALLBACK_CLOSE = "ok done, go ahead";
+const MIN_MARGIN_PCT = 10;
+
+type Priced = { key: string; allBy: string; cost: number; floor: number; ask: number };
+/** FINANCE "priced options": "WITH_CLUSTER: all by 30 Jan, cost ₹2959.44/pc → floor ₹3290, ask ₹3390 · OWN_LATER: …". */
+const pricedOf = (detail: string): Priced[] =>
+  [...detail.matchAll(/(\w+): all by ([^,]+), cost ₹([\d.]+)\/pc → floor ₹(\d+), ask ₹(\d+)/g)].map((m) => ({
+    key: m[1]!, allBy: m[2]!, cost: Number(m[3]), floor: Number(m[4]), ask: Number(m[5]),
+  }));
+/** SALES "offered deal" / "countered": "… we offer WITH_CLUSTER ₹3340 / OWN_LATER ₹3200 per piece". */
+const offersOf = (detail: string) => new Map([...detail.matchAll(/(\w+) ₹(\d+)/g)].map((m) => [m[1]!, Number(m[2])]));
+const ceil10 = (n: number) => Math.ceil(n / 10) * 10;
+/** deal-desk's round-2 price, never below the buyer's own price. */
+const round2 = (o: Priced, buyer: number) => Math.max(Math.min(o.ask, ceil10(o.floor + (o.ask - o.floor) / 2)), buyer);
 const db = new PrismaClient();
 let token = "";
 let passed = 0;
@@ -28,6 +49,38 @@ const fail = (msg: string): never => {
   throw new Error(msg);
 };
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+const LEAKS = /floor|margin|मार्जिन/i;
+
+/**
+ * Log in to the buyer portal as the WhatsApp buyer and read the order and the order list as they would. A buyer with no
+ * portal login gets a temporary BUYER login on their buyer record for this check only, removed again right after.
+ */
+async function buyerSeesNoInternals(code: string) {
+  const record = await db.buyer.findFirst({ where: { phone: BUYER }, select: { id: true, name: true } });
+  if (!record) return fail(`no buyer record for ${BUYER}`);
+  const existing = await db.user.findUnique({ where: { phone: BUYER }, select: { id: true, buyerId: true } });
+  if (existing && existing.buyerId !== record.id) return fail(`${BUYER} logs in to another account than its buyer record: can't read its orders`);
+  const temp = existing ? null : await db.user.create({ data: { phone: BUYER, role: "BUYER", buyerId: record.id, language: "en" } });
+  const owner = token;
+  try {
+    await call("POST", "/auth/otp/request", { phone: BUYER });
+    const s = await call("POST", "/auth/otp/verify", { phone: BUYER, code: process.env.DEV_OTP || "123456" });
+    token = s.accessToken ?? s.tokens?.accessToken ?? fail("buyer login failed");
+    const view = await call("GET", `/market/orders/${code}`);
+    const list = await call("GET", "/market/orders");
+    const shown = (view.messages as { text: string; original: string }[]).flatMap((m) => [m.text, m.original]);
+    const leaked = shown.filter((t) => LEAKS.test(t));
+    if (leaked.length) fail(`buyer portal shows owner-only text on ${code}: ${leaked.map((t) => t.slice(0, 80)).join(" | ")}`);
+    const preview = (list.orders as { code: string; lastMessage: { text: string } | null }[]).find((o) => o.code === code)?.lastMessage?.text ?? "";
+    if (LEAKS.test(preview)) fail(`buyer's order list previews owner-only text for ${code}: ${preview.slice(0, 80)}`);
+    if (!shown.some((t) => t.startsWith("Deal ✅"))) fail(`buyer portal doesn't show the "Deal ✅" message on ${code}`);
+    ok(`buyer portal (${record.name}${temp ? ", temporary login" : ""}): ${shown.length / 2} messages on ${code}, no floor, margin or मार्जिन; list preview clean`);
+  } finally {
+    token = owner;
+    if (temp) await db.user.delete({ where: { id: temp.id } });
+  }
+}
 
 async function call(method: string, path: string, body?: unknown) {
   const res = await fetch(`${API}/api/v1${path}`, {
@@ -111,31 +164,73 @@ async function main() {
   info(`💰 ${priced.detail}`);
   info(`💬 to buyer: ${await lastSutraMessage(code)}`);
 
-  // c. the buyer haggles
+  // round 1: every option at its ask, and option 1 = ALL on time with the cluster
+  const options = pricedOf(priced.detail);
+  const cluster = options.find((o) => o.key === "WITH_CLUSTER") ?? fail(`no WITH_CLUSTER option priced (${priced.detail})`);
+  if (cluster.allBy !== BY) fail(`WITH_CLUSTER delivers all by ${cluster.allBy}, not ${BY}: the cluster can't cover the gap`);
+  const offered = offersOf((await stepOf(id, "SALES", "offered deal", "offer")).detail);
+  for (const o of options) if (offered.get(o.key) !== o.ask) fail(`round 1 offers ${o.key} at ₹${offered.get(o.key)}, its ask is ₹${o.ask}`);
+  if (!(await lastSutraMessage(code)).includes(`1) All ${QTY} by ${BY}`)) fail(`option 1 in the offer is not "All ${QTY} by ${BY}"`);
+  ok(`round 1: ${options.map((o) => `${o.key} ₹${o.ask} (floor ₹${o.floor}, all by ${o.allBy})`).join(" · ")}`);
+
+  // c. the buyer haggles: round 2 halves the way to the floor, never below the buyer's price
   t0 = new Date();
   await whatsapp(COUNTER);
   const c = await waitFor(thread, { actions: ["countered", "deal agreed", "walked away"] }, t0, "buyer's counter");
   if (c.step?.action === "walked away") fail(`buyer's counter: agents walked away (${c.step.detail})`);
   ok(`WhatsApp "${COUNTER}" → Sales ${c.step!.action}`);
   info(`💬 ${c.step!.detail}`);
-  info(`💬 to buyer: ${await lastSutraMessage(code)}`);
-
-  // d. the buyer agrees (only if the agents countered)
+  const second = await lastSutraMessage(code);
+  info(`💬 to buyer: ${second}`);
   if (c.step!.action === "countered") {
+    const offers = offersOf(c.step!.detail.split("→")[1] ?? c.step!.detail);
+    for (const o of options) {
+      const got = offers.get(o.key);
+      if (got === undefined) continue;
+      if (got < SECOND) fail(`round 2 undercuts the buyer: ${o.key} ₹${got} < their ₹${SECOND}`);
+      if (got !== round2(o, SECOND)) fail(`round 2 offers ${o.key} at ₹${got}, expected ₹${round2(o, SECOND)}`);
+    }
+    const atTheirs = [...offers.values()].some((v) => v === SECOND);
+    const line = atTheirs ? `${rupees(SECOND)}/pc works only with the later delivery` : `We can't do ${rupees(SECOND)}/pc`;
+    if (!second.includes(line)) fail(`round 2 message lacks "${line}"`);
+    ok(`round 2: ${[...offers].map(([k, v]) => `${k} ₹${v}`).join(" · ")}, none below the buyer's ₹${SECOND}`);
+
+    // d. the buyer names a last price for option 1; at or above that option's floor it is a deal at the buyer's price
     t0 = new Date();
     await whatsapp(CLOSE);
-    const d = await waitFor(thread, { actions: ["deal agreed", "walked away"] }, t0, "buyer agrees");
-    if (d.step?.action === "walked away") fail(`buyer agrees: agents walked away (${d.step.detail})`);
+    const d = await waitFor(thread, { actions: ["deal agreed", "countered", "walked away"] }, t0, "buyer's last price");
+    if (d.step?.action === "walked away") fail(`buyer's last price: agents walked away (${d.step.detail})`);
+    if (FINAL >= cluster.floor && d.step?.action !== "deal agreed") fail(`₹${FINAL} ≥ floor ₹${cluster.floor} but Sales ${d.step?.action}: ${d.step?.detail}`);
+    if (d.step?.action === "countered") {
+      info(`💬 ${d.step.detail}`);
+      t0 = new Date();
+      await whatsapp(FALLBACK_CLOSE);
+      const e = await waitFor(thread, { actions: ["deal agreed", "walked away"] }, t0, "buyer agrees");
+      if (e.step?.action === "walked away") fail(`buyer agrees: agents walked away (${e.step.detail})`);
+    }
     ok(`WhatsApp "${CLOSE}" → Sales deal agreed`);
   }
   await waitFor(thread, { stage: ["OWNER_DECISION"] }, new Date(), "deal agreed → owner");
   const agreedStep = await stepOf(id, "SALES", "deal agreed", "deal agreed → owner");
   await stepOf(id, "ORCHESTRATOR", "asked owner", "deal agreed → owner");
   info(`🤝 ${agreedStep.detail}`);
+  // the newest Sutra row is now the owner's plan (internal); what the buyer was told is the last row they can see
+  const told = await db.message.findFirst({ where: { order: { code }, sender: "SUTRA", internal: false }, orderBy: { createdAt: "desc" } });
+  info(`💬 to buyer: ${told?.textEn ?? "-"}`);
+  info(`📋 owner only: ${await lastSutraMessage(code)}`);
 
   const detail = await call("GET", `/orders/${code}`);
   const agreed = Number(detail.order.rate);
   if (!(agreed >= TARGET)) fail(`agreed price ${rupees(agreed)} is below the buyer's own opening ${rupees(TARGET)}`);
+  const agreedKey = /^(\w+):/.exec(agreedStep.detail)?.[1];
+  const agreedOption = options.find((o) => o.key === agreedKey);
+  if (agreedOption && agreed < agreedOption.floor) fail(`agreed ${rupees(agreed)} is below the ${agreedKey} floor ₹${agreedOption.floor}`);
+  const marginPct = Number(/margin (-?[\d.]+)%/.exec(agreedStep.detail)?.[1] ?? NaN);
+  if (!(marginPct >= MIN_MARGIN_PCT)) fail(`deal margin ${marginPct}% is below ${MIN_MARGIN_PCT}%`);
+  if (agreedKey === "WITH_CLUSTER" && detail.order.promisedQtyByWanted !== QTY) {
+    fail(`WITH_CLUSTER deal promises ${detail.order.promisedQtyByWanted} by ${BY}, not all ${QTY}`);
+  }
+  ok(`deal: ${agreedKey} at ${rupees(agreed)}/pc (floor ₹${agreedOption?.floor ?? "?"}), margin ${marginPct}% ≥ ${MIN_MARGIN_PCT}%`);
   const proformas = (detail.invoices as { kind: string; number: string }[]).filter((i) => i.kind === "PROFORMA");
   if (proformas.length !== 2) fail(`expected 2 proforma invoices (first + revised), found ${proformas.length}`);
   const revised = await db.invoice.findFirst({ where: { number: proformas[1]!.number, order: { code } } });
@@ -166,10 +261,16 @@ async function main() {
       if (!p.quoteNote?.includes(code)) fail(`${p.code} quote note doesn't mention ${code}`);
     }
     ok(`${partners.length} partner weaver${partners.length === 1 ? "" : "s"} got work orders: ${partners.map((p) => `${p.producer.businessName} ${p.qty}`).join(", ")}`);
+    const clusterQty = partners.reduce((a, p) => a + p.qty, 0);
+    if (clusterQty > QTY) fail(`partners got ${clusterQty}, more than the ${QTY} ordered`);
+    ok(`split: Rohit's looms ${QTY - clusterQty} + cluster ${clusterQty} = ${QTY}`);
     info(`🏭 ${shared!.detail}`);
   } else {
     ok("agreed option is own looms only: no partner work orders");
   }
+
+  // g. what the buyer can read in the portal: never our floor or margin (owner-only notes, Sutra's Hindi lines for the owner)
+  await buyerSeesNoInternals(code);
 
   // f. one line for the demo
   const pct = Math.round(((agreed - TARGET) / TARGET) * 1000) / 10;

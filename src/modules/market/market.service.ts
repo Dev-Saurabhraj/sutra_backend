@@ -11,6 +11,7 @@ import { upiLink } from "../../shared/upi.js";
 import type { InvoiceService } from "../invoices/invoice.service.js";
 import type { QuoteService, QuoteView } from "../quotes/quote.service.js";
 import type { Listing, MakerRow, MarketFilter } from "./market.repository.js";
+import { buyerMessages } from "./buyer-messages.js";
 
 /** A buyer deals with at most this many makers for one request. */
 const MAX_SPLIT_MAKERS = 4;
@@ -175,7 +176,7 @@ export class MarketService {
     const o = await this.repos.orders.byCodeForBuyer(buyerId, code);
     if (!o) throw AppError.notFound("Order");
     const [messages, invoices, group] = await Promise.all([
-      this.repos.orders.messages(o.id),
+      this.repos.orders.buyerMessages(o.id),
       this.repos.orders.invoices(o.id),
       o.parentCode ? this.repos.orders.group(o.parentCode) : Promise.resolve([]),
     ]);
@@ -183,12 +184,8 @@ export class MarketService {
     return {
       order: { ...o, stage: trackStage(o.status), advance },
       stages: TRACK_STAGES,
-      messages: messages.map((m) => ({
-        id: m.id, mine: m.sender === "BUYER", createdAt: m.createdAt,
-        // the buyer reads English; a maker's Hindi note says when it could not be translated
-        text: m.sender === "BUYER" ? m.text : (m.textEn ?? m.text), original: m.text,
-        translated: m.sender === "PRODUCER" && !!m.textEn && m.textEn !== m.text,
-      })),
+      // the buyer reads English; owner-only notes and Sutra's Hindi lines for the owner never reach them
+      messages: buyerMessages(messages),
       invoices: invoices.map((i) => ({ ...i, total: Number(i.total) })),
       group: group.filter((g) => g.code !== o.code).map((g) => ({ code: g.code, qty: g.qty, stage: trackStage(g.status), maker: g.producer.businessName })),
     };
