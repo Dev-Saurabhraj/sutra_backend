@@ -227,7 +227,7 @@ const EDGES = [["buyer","orch",0],["buyer","sales",-30],["buyer","production",-2
 const STAGES = [["WhatsApp","व्हाट्सऐप"],["Plan","योजना"],["Accepted","मंज़ूर"],["Advance","एडवांस"],["Making","करघे पर"],["Ready","तैयार"],["Dispatched","रवाना"],["Paid","भुगतान"]];
 const OWNER_ACTIONS = new Set(["asked owner","ready to ship","advance claimed","payment claimed"]);
 
-const S = { focus:null, story:null, steps:[], messages:[], alerts:[], threads:[], seen:new Set(), lang:"hi", replaying:false, replayToken:0, sound:false, buyers:[] };
+const S = { replays:[], saved:null, focus:null, story:null, steps:[], messages:[], alerts:[], threads:[], seen:new Set(), lang:"hi", replaying:false, replayToken:0, sound:false, buyers:[] };
 
 // ---------------------------------------------------------------- helpers
 const $ = (id) => document.getElementById(id);
@@ -323,7 +323,10 @@ function renderTabs(){
     const st=t.status==="DONE"?"closed":t.waitingFor?("waits: "+t.waitingFor.toLowerCase().replace(/_/g," ")):t.status.toLowerCase();
     return `<button class="tab${t.order===S.focus?" on":""}" data-o="${esc(t.order)}"><span class="dot${t.status==="DONE"?"":" live"}"></span>${esc(t.order)} <i>${esc(st)}</i></button>`;
   }).join("");
-  box.querySelectorAll(".tab").forEach(b=>b.onclick=()=>focusOrder(b.dataset.o,false));
+  const live=new Set(ts.map(t=>t.order));
+  box.innerHTML+=S.replays.filter(r=>!live.has(r.name)).map(r=>`<button class="tab${S.saved===r.name?" on":""}" data-r="${esc(r.name)}" title="${esc(r.title)}">▶ ${esc(r.name)} <i>saved replay</i></button>`).join("");
+  box.querySelectorAll(".tab[data-o]").forEach(b=>b.onclick=()=>focusOrder(b.dataset.o,false));
+  box.querySelectorAll(".tab[data-r]").forEach(b=>b.onclick=()=>focusSaved(b.dataset.r));
 }
 function renderOrder(){
   const o=S.story?.order, box=$("orderCard");
@@ -331,7 +334,7 @@ function renderOrder(){
   if(!o){ box.innerHTML=`<div class="grow"><h1>No order yet</h1><div class="sub">Send a buyer message below, or pick an order above.</div></div>`; return; }
   const by=o.wantedBy?new Date(o.wantedBy).toLocaleDateString("en-IN",{day:"numeric",month:"short"}):"";
   const stamp={QUOTED:["quoted","due"],CONFIRMED:["confirmed","ok"],IN_PRODUCTION:["on the looms","low"],DISPATCHED:["dispatched","ok"],DELIVERED:["delivered","ok"],DECLINED:["declined","crit"]}[o.status]??[o.status,"ink"];
-  const done=S.threads.find(t=>t.order===o.code)?.status==="DONE";
+  const done=!!S.saved||S.threads.find(t=>t.order===o.code)?.status==="DONE";
   const partners=o.partners?.length?` · <b>${o.partners.length}</b> cluster partner${o.partners.length>1?"s":""} (${o.partners.reduce((a,p)=>a+p.qty,0)} pcs)`:"";
   box.innerHTML=`<div class="grow"><h1>${esc(o.code)} · ${o.qty} × ${esc(o.product)}</h1>
     <div class="sub"><b>${esc(o.buyer??"Buyer")}</b>${o.buyerCity?", "+esc(o.buyerCity):""}${by?` · wanted by <b>${by}</b>`:""} · ${inr(o.rate)}/pc · <b>${esc(o.maker)}</b>, ${o.looms} looms${partners}</div></div>
@@ -478,7 +481,7 @@ function applyAlert(a,animate){ if(S.seen.has(a.id)) return; S.seen.add(a.id); S
 // A new conversation's first steps arrive before the order exists (no code yet): show them on a clean board, then adopt
 // the order's code when it appears, without resetting what has already been animated.
 function startPending(){
-  S.replayToken++; S.replaying=false; setMode();
+  S.replayToken++; S.replaying=false; S.saved=null; setMode();
   S.pending=true; S.focus=null; S.story=null; S.steps=[]; S.messages=[]; S.alerts=[]; S.seen=new Set(); renderAll();
 }
 function adopt(code){
@@ -490,8 +493,17 @@ function adopt(code){
     renderAll(); history.replaceState(null,"",`?order=${encodeURIComponent(code)}`);
   }); drain();
 }
+// A saved replay (mission-control/replays/<code>.json) works with an empty agent log: the fallback on stage.
+async function focusSaved(name){
+  S.replayToken++; S.replaying=false; S.pending=false; S.saved=name; setMode();
+  const story=await (await fetch(`/api/replays/${encodeURIComponent(name)}`)).json();
+  if(S.saved!==name) return;
+  S.focus=null; S.story=story; S.steps=[]; S.messages=[]; S.alerts=[]; S.seen=new Set();
+  story.steps.forEach(s=>applyStep(s,false)); story.messages.forEach(applyMessage); story.alerts.forEach(a=>applyAlert(a,false));
+  renderAll(); history.replaceState(null,"",`?replay=${encodeURIComponent(name)}`);
+}
 async function focusOrder(code,animateLast){
-  S.replayToken++; S.replaying=false; S.pending=false; setMode();
+  S.replayToken++; S.replaying=false; S.pending=false; S.saved=null; setMode();
   S.focus=code; S.steps=[]; S.messages=[]; S.alerts=[]; S.seen=new Set();
   if(!code){ S.story=null; renderAll(); return; }
   const story=await (await fetch(`/api/order/${encodeURIComponent(code)}`)).json();
@@ -557,9 +569,10 @@ function connect(){
 }
 
 // ---------------------------------------------------------------- buyer box
-const PRESETS=[["New order","Namaste, need 150 silk cotton sarees by 20 Jan please"],["Bulk + haggle","Need 500 cotton sarees by 30 Dec, best price 2800 per piece"],
-  ["Counter","Can you do 2950? need all by 30 Dec"],["Agree","ok done, go ahead"],["Advance paid",()=>`Advance paid, UTR ${utr()}`],
-  ["Question","When will the goods be ready?"],["Balance paid",()=>`Goods received, balance paid UTR ${utr()}`]];
+// The deal-desk lines are the ones confirmed end to end by `npm run deal:e2e` (docs/DEMO_SCRIPT.md, steps 2, 5 and 7).
+const PRESETS=[["Bulk + haggle","Need 400 cotton sarees by 30 Jan, best price 3000 per piece"],["Counter","Can you do 3200? need all by 30 Jan"],
+  ["Last price","3350 for option 1, last price"],["Advance paid",()=>`Advance paid, UTR ${utr()}`],["Balance paid",()=>`Goods received, balance paid UTR ${utr()}`],
+  ["Question","When will the goods be ready?"],["New order (no haggle)","Namaste, need 150 silk cotton sarees by 20 Jan please"],["Agree","ok done, go ahead"]];
 function utr(){ return String(4e11+Math.floor(Math.random()*5.99e11)).slice(0,12); }
 async function sendBuyer(text){
   text=(text??$("text").value).trim(); if(!text) return;
@@ -591,9 +604,13 @@ setInterval(()=>{ $("clock").textContent=new Date().toLocaleTimeString("en-IN",{
   buildLoom(); setMode();
   const q=new URLSearchParams(location.search).get("order");
   const b=await (await fetch("/api/bootstrap"+(q?`?order=${encodeURIComponent(q)}`:""))).json();
-  S.threads=b.threads; S.buyers=b.buyers; setHealth(b.health); setupCompose(b.buyers);
+  S.threads=b.threads; S.buyers=b.buyers; S.replays=b.replays||[]; setHealth(b.health); setupCompose(b.buyers);
   connect();
-  await focusOrder(b.focus,false);
+  const r=new URLSearchParams(location.search).get("replay");
+  if(r) await focusSaved(r);
+  else if(b.focus) await focusOrder(b.focus,false);
+  else if(S.replays.length) await focusSaved(S.replays.at(-1).name); // empty agent log (after demo:prep): show the saved one
+  else await focusOrder(null,false);
 })();
 </script>
 </body>

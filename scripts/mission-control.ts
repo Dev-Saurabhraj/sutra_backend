@@ -1,9 +1,11 @@
 // Mission Control: a big-screen, live view of the order agents for demos and judges.
-//   npx tsx --env-file-if-exists=.env scripts/mission-control.ts      → http://localhost:4300
+//   npm run mission                                → http://localhost:4300
+//   npm run mission -- --save SUT-1239             → keeps that order's story in mission-control/replays/, so it can be
+//                                                    replayed on stage even after `demo:prep` clears the agent log
 // Read-only over the database (AgentStep, AgentThread, Order, Message). The only write path is the buyer box,
 // which posts to the API's WhatsApp webhook exactly like `npm run buyer` (scripts/buyer-says.ts).
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { PrismaClient } from "@prisma/client";
@@ -13,6 +15,7 @@ const HOST = process.env.MISSION_HOST ?? "127.0.0.1";
 const API = process.env.SUTRA_API ?? `http://localhost:${process.env.PORT ?? 4000}`;
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "mission-control");
 const PAGE = join(ROOT, "index.html");
+const REPLAYS = join(ROOT, "replays");
 const FONT_TYPES: Record<string, string> = { woff2: "font/woff2", css: "text/css; charset=utf-8", txt: "text/plain; charset=utf-8" };
 const db = new PrismaClient();
 // The soak test (another API on :4100) uses buyer phones +91960000xxxx on the same DB: keep that noise off the board.
@@ -94,6 +97,34 @@ async function health() {
   }
 }
 
+// --- saved replays: an order's story as a file, independent of the database --------------------------------
+async function savedReplays() {
+  const files = await readdir(REPLAYS).catch(() => [] as string[]);
+  const out: { name: string; title: string }[] = [];
+  for (const f of files.filter((x) => /^[A-Za-z0-9-]+\.json$/.test(x)).sort()) {
+    try {
+      const story = JSON.parse(await readFile(join(REPLAYS, f), "utf8")) as { order?: { code: string; qty: number; product: string } };
+      out.push({ name: f.slice(0, -5), title: story.order ? `${story.order.qty} × ${story.order.product}` : f });
+    } catch { /* a broken file is skipped, never fatal on stage */ }
+  }
+  return out;
+}
+
+const saveAt = process.argv.indexOf("--save");
+if (saveAt >= 0) {
+  const code = process.argv[saveAt + 1] ?? "";
+  const story = /^[A-Za-z0-9-]+$/.test(code) ? await orderStory(code) : null;
+  if (!story?.order || story.steps.length === 0) {
+    console.error(`No agent story for "${code}". Pick an order that the agents ran (see the tabs on Mission Control).`);
+    process.exit(1);
+  }
+  await mkdir(REPLAYS, { recursive: true });
+  await writeFile(join(REPLAYS, `${code}.json`), JSON.stringify({ savedAt: new Date().toISOString(), ...story }, null, 1));
+  console.log(`✔ Saved ${code} (${story.steps.length} steps, ${story.messages.length} messages) → mission-control/replays/${code}.json`);
+  await db.$disconnect();
+  process.exit(0);
+}
+
 // --- live stream: one poller, many browsers -----------------------------------------------------------------
 const clients = new Set<ServerResponse>();
 let stepCursor = new Date();
@@ -169,9 +200,14 @@ createServer(async (req, res) => {
       const focus = url.searchParams.get("order") ?? ts.find((t) => t.status !== "DONE")?.order ?? ts[0]?.order ?? null;
       const buyers = await db.buyer.findMany({ where: { phone: { in: DEMO_BUYERS.map((b) => b.phone) } }, select: { phone: true, business: true } });
       return send(res, 200, {
-        threads: ts, focus, story: focus ? await orderStory(focus) : null, health: await health(),
+        threads: ts, focus, story: focus ? await orderStory(focus) : null, health: await health(), replays: await savedReplays(),
         buyers: DEMO_BUYERS.map((b) => ({ phone: b.phone, name: buyers.find((x) => x.phone === b.phone)?.business ?? b.name })),
       });
+    }
+    const saved = url.pathname.match(/^\/api\/replays\/([A-Za-z0-9-]+)$/);
+    if (req.method === "GET" && saved) {
+      const body = await readFile(join(REPLAYS, `${saved[1]}.json`), "utf8").catch(() => null);
+      return body ? send(res, 200, JSON.parse(body)) : send(res, 404, { error: "no such replay" });
     }
     if (req.method === "GET" && url.pathname.startsWith("/api/order/")) {
       const code = decodeURIComponent(url.pathname.slice("/api/order/".length));
