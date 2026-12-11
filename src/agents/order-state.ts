@@ -88,7 +88,8 @@ export abstract class Agent {
     await this.d.whatsapp.send(s.buyerPhone, en);
     const order = s.orderCode ? await this.d.repos.orders.byCode(s.producerId, s.orderCode) : null;
     if (order) await this.d.repos.orders.addMessage({ producerId: s.producerId, orderId: order.id, sender: "SUTRA", text: hi ?? en, textHi: hi ?? null, textEn: en });
-    await this.log(s, "whatsapp → buyer", en.replace(/\s+/g, " ").slice(0, 160));
+    // the journal is the audit trail: keep the whole message (UPI links, amounts); viewers shorten it for display
+    await this.log(s, "whatsapp → buyer", en.replace(/\s+/g, " ").trim());
   }
 
   protected async order(s: OrderStateT) {
