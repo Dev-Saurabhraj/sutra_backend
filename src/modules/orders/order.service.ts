@@ -1,6 +1,7 @@
 import type { OrderStatus } from "@prisma/client";
 import { AppError } from "../../core/errors.js";
 import type { FileStore } from "../../core/file-store.js";
+import type { EventBus } from "../../events/event-bus.js";
 import type { Repositories, UnitOfWork } from "../../data/unit-of-work.js";
 import type { Translator } from "../../ai/translator.js";
 import { availableActions, deliveredOnTime, nextStatus, updatedOnTimeRate, type OrderAction, type OrderStatusKind } from "../../engine/order-flow.js";
@@ -39,6 +40,7 @@ export class OrderService {
     private readonly quotes: QuoteService,
     private readonly files: FileStore,
     private readonly clock: Clock,
+    private readonly bus?: EventBus,
   ) {}
 
   async inbox(producerId: string, tab: OrderTab) {
@@ -95,6 +97,7 @@ export class OrderService {
       await repos.orders.addMessage({ producerId, orderId: order.id, sender: "PRODUCER", text: hi, textHi: hi, textEn: en });
       await repos.alerts.markRead(producerId, undefined, "ORDER");
     });
+    await this.bus?.publish("order.responded", { producerId, code, accepted: accept });
     return this.detail(producerId, code);
   }
 
@@ -125,6 +128,7 @@ export class OrderService {
       const en = `Dispatched today${via ? ` via ${via}` : ""}. The invoice is attached to the order.`;
       await repos.orders.addMessage({ producerId, orderId: order.id, sender: "PRODUCER", text: hi, textHi: hi, textEn: en });
     });
+    await this.bus?.publish("order.dispatched", { producerId, code });
     return this.detail(producerId, code);
   }
 
@@ -137,6 +141,7 @@ export class OrderService {
       await repos.orders.update(order.id, { status: to, deliveredAt: now });
       await repos.producers.recordDelivery(producerId, updatedOnTimeRate(producer.onTimeRate, producer.ordersDone, deliveredOnTime(order.wantedBy, now)));
     });
+    await this.bus?.publish("order.delivered", { producerId, code });
     return this.detail(producerId, code);
   }
 
@@ -179,6 +184,7 @@ export class OrderService {
       const en = `Advance of ${inr(order.advance!.amount)} received, thank you. Production is on.`;
       await repos.orders.addMessage({ producerId, orderId: order.id, sender: "PRODUCER", text: hi, textHi: hi, textEn: en });
     });
+    await this.bus?.publish("order.advanceConfirmed", { producerId, code });
     return this.detail(producerId, code);
   }
 

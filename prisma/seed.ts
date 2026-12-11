@@ -98,8 +98,9 @@ const HANDLOOM_PRODS: ProdDef[] = [
     story: "Unstitched kurta, bottom and dupatta fabric woven as one matching set. Popular with boutiques that offer custom tailoring." },
 ];
 const WEAVERS: MakerDef[] = [
-  { slug: "rohit", name: "Rohit Kushwaha", biz: "Kushwaha Handloom", machines: 12, all: true, onTime: 0.94, color: "#B4441F",
-    story: "Rohit is a third-generation Chanderi weaver. His family has run looms in the old town for over 60 years, and today he employs 12 weavers from his mohalla. He is known for fine butis and clean, even zari work." },
+  // AG1 demo: a medium unit (40 looms, about 45 people) that takes bulk orders, not a one-person workshop
+  { slug: "rohit", name: "Rohit Kushwaha", biz: "Kushwaha Handloom", machines: 40, all: true, onTime: 0.94, color: "#B4441F",
+    story: "Rohit is a third-generation Chanderi weaver who grew his family's workshop into a 40-loom unit. About 45 weavers, finishers and packers work with him, and boutiques and exporters across India buy in bulk. He is known for fine butis and clean, even zari work." },
   { slug: "rukhsana", name: "Rukhsana Bano", biz: "Bano Weaves", machines: 6, onTime: 0.91, color: "#9D174D",
     story: "Rukhsana took over her father's looms in 2015 and now trains young women from her neighbourhood. Her dupattas are known for delicate pastel colours." },
   { slug: "mohan", name: "Mohan Koli", biz: "Koli Hathkargha", machines: 8, all: true, onTime: 0.88, color: "#0F766E",
@@ -252,7 +253,7 @@ async function main() {
       data: [
         { producerId: rohit.id, kind: "REPAIR", startsOn: day(2), endsOn: day(3), machinesOff: 1, note: "Loom 4: new reed" },
         { producerId: rohit.id, kind: "WEDDING", startsOn: day(7), endsOn: day(12), machinesOff: 3, note: "Wedding in the mohalla: 3 weavers away" },
-        { producerId: rohit.id, kind: "FESTIVAL", startsOn: day(30), endsOn: day(31), machinesOff: 12, note: "Festival: all looms closed" },
+        { producerId: rohit.id, kind: "FESTIVAL", startsOn: day(30), endsOn: day(31), machinesOff: 40, note: "Festival: all looms closed" },
       ],
     });
   }

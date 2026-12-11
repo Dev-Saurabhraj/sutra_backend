@@ -1,4 +1,5 @@
 import { AppError } from "../../core/errors.js";
+import type { EventBus } from "../../events/event-bus.js";
 import { inr } from "../../shared/money.js";
 import { addDays, daysBetween, shortDate, type Clock } from "../../shared/time.js";
 import type { ProducerProfile, ProducerRepository } from "../producers/producer.repository.js";
@@ -21,6 +22,7 @@ export class KhataService {
     private readonly khata: KhataRepository,
     private readonly producers: ProducerRepository,
     private readonly clock: Clock,
+    private readonly bus?: EventBus,
   ) {}
 
   async list(producerId: string, settled: boolean) {
@@ -38,6 +40,7 @@ export class KhataService {
     if (!(await this.khata.settle(producerId, id, this.clock.now()))) {
       throw AppError.conflict("ALREADY_SETTLED", "This entry is already settled");
     }
+    await this.bus?.publish("khata.settled", { producerId, entryId: id });
   }
 
   /** The open (or settled) ledger as a CSV file the maker can hand to a CA or partner. */

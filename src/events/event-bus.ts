@@ -3,6 +3,12 @@ import type { Logger } from "../core/logger.js";
 /** Domain events published after a unit of work commits. */
 export type DomainEvents = {
   "stock.materialsConsumed": { producerId: string; materialIds: string[] };
+  // AG1: what the owner does in the app wakes the order's agents
+  "order.responded": { producerId: string; code: string; accepted: boolean };
+  "order.advanceConfirmed": { producerId: string; code: string };
+  "order.dispatched": { producerId: string; code: string };
+  "order.delivered": { producerId: string; code: string };
+  "khata.settled": { producerId: string; entryId: string };
 };
 
 type Handler<E extends keyof DomainEvents> = (payload: DomainEvents[E]) => Promise<void>;

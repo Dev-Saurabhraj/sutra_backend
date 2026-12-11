@@ -752,3 +752,37 @@ model Expense {
 
   @@index([producerId, paidOn])
 }
+
+// ---------------------------------------------------------------- AG1: background agents
+// One LangGraph thread per buyer order. LangGraph keeps its own checkpoints in the "langgraph" schema;
+// these two tables are what the app and the CLI read: which order a thread runs, and every step an agent took.
+model AgentThread {
+  id         String      @id // LangGraph thread id
+  producerId String
+  buyerId    String?
+  buyerPhone String?
+  orderCode  String?     @unique
+  status     String      @default("RUNNING") // RUNNING · WAITING · DONE · FAILED
+  waitingFor String? // what the graph waits for next, in plain words
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  steps      AgentStep[]
+
+  @@index([producerId, status])
+  @@index([buyerPhone, status])
+}
+
+model AgentStep {
+  id         String      @id @default(cuid())
+  threadId   String
+  thread     AgentThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  producerId String
+  agent      String // ORCHESTRATOR · SALES · PRODUCTION · INVENTORY · FINANCE
+  action     String
+  detail     String
+  brain      String? // who thought: "ai:groq/<model>", "ai:claude-…" or "rules" (RULES C7)
+  createdAt  DateTime    @default(now())
+
+  @@index([createdAt])
+  @@index([producerId, createdAt])
+}

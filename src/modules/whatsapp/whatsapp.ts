@@ -47,6 +47,11 @@ const NO = /^\s*(nahi|nahin|no|n|cancel|नहीं|ना)\s*[.!]*\s*$/i;
 
 export type IncomingText = { from: string; text: string };
 
+/** AG1: where a buyer's WhatsApp goes (the order agents). They answer in the background, on their own. */
+export interface BuyerDesk {
+  receive(from: string, text: string): void;
+}
+
 /** Pulls text messages out of a WhatsApp Cloud API webhook payload. */
 export function textMessages(payload: unknown): IncomingText[] {
   const out: IncomingText[] = [];
@@ -70,9 +75,16 @@ export class WhatsAppBot {
     private readonly repos: Repositories,
     private readonly voice: VoiceService,
     private readonly sender: WhatsAppSender,
+    private readonly buyers?: BuyerDesk,
   ) {}
 
   async handle(msg: IncomingText): Promise<string> {
+    const user = await this.repos.auth.findUserByPhone(msg.from);
+    if (!user?.producerId && this.buyers) {
+      // not a maker: a buyer writing to the business; the agents reply when they have worked it out
+      this.buyers.receive(msg.from, msg.text);
+      return "";
+    }
     const reply = await this.answer(msg);
     await this.sender.send(msg.from, reply);
     return reply;
