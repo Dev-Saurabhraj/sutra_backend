@@ -1,0 +1,576 @@
+{
+ "savedAt": "2026-12-11T21:24:29.408Z",
+ "order": {
+  "code": "SUT-1315",
+  "status": "DISPATCHED",
+  "qty": 30,
+  "rate": 950,
+  "wantedBy": "2027-01-10T00:00:00.000Z",
+  "product": "Chanderi Dupatta: Ambi",
+  "productHi": "चंदेरी दुपट्टा",
+  "buyer": "Neel Textiles",
+  "buyerCity": "Jaipur",
+  "maker": "Kushwaha Handloom",
+  "looms": 40,
+  "advance": 5985,
+  "advanceStatus": "PAID",
+  "dispatchedAt": "2026-12-11T21:23:28.442Z",
+  "deliveredAt": null,
+  "transporter": "VRL Logistics",
+  "lr": "E2E-LR-1",
+  "parentCode": "DEAL-SUT-1315",
+  "partners": [
+   {
+    "code": "SUT-1316",
+    "qty": 30,
+    "status": "DECLINED",
+    "maker": "Vishwakarma Textiles"
+   }
+  ]
+ },
+ "alerts": [
+  {
+   "id": "cmxjht9fi000f4dkczrh9vlu3",
+   "kind": "ORDER",
+   "title": "Neel Textiles wants 30 Dupatta",
+   "titleHi": "Neel Textiles को 30 चंदेरी दुपट्टा चाहिए",
+   "body": "Wanted by 10 Jan. Check if you can deliver, then answer.",
+   "bodyHi": "10 जन॰ तक चाहिए। देखें कि दे पाएँगे, फिर जवाब दें।",
+   "order": "SUT-1315",
+   "at": "2026-12-11T21:23:23.262Z"
+  },
+  {
+   "id": "cmxjhtb3c001i4dkc9qwzldk6",
+   "kind": "ORDER",
+   "title": "Plan ready for SUT-1315: 30 Chanderi Dupatta: Ambi for Neel Textiles. Accept?",
+   "titleHi": "SUT-1315 का प्लान तैयार: Neel Textiles, 30 चंदेरी दुपट्टा। मंज़ूर करें?",
+   "body": "Sutra prepared: Neel Textiles wants 30 Chanderi Dupatta: Ambi by 10 Jan. Deal: agreed ₹950/pc (floor ₹920); our looms 0, 1 cluster weavers 30. all 30 by 10 Jan; materials in store; margin 13.7%, 20% advance. Accept and Sutra asks the advance and orders the materials, and sends the partner weavers their work.",
+   "bodyHi": "🤖 Sutra ने तैयार किया: Neel Textiles को 30 चंदेरी दुपट्टा 10 जन॰ तक चाहिए। मोलभाव: ₹950/पीस पर तय (न्यूनतम ₹920)। हमारे लूम 0, क्लस्टर के 1 बुनकर 30। पूरे 30 10 जन॰ तक। माल पूरा है। मुनाफ़ा 13.7%, एडवांस 20%। मंज़ूर करें तो Sutra एडवांस माँगेगा और माल का ऑर्डर भेजेगा, और बुनकरों को काम भेजेगा।",
+   "order": "SUT-1315",
+   "at": "2026-12-11T21:23:25.417Z"
+  },
+  {
+   "id": "cmxjhtc4m002b4dkcx8g2mg92",
+   "kind": "PAYMENT",
+   "title": "Advance ₹5,985 paid for SUT-1315: check your UPI",
+   "titleHi": "SUT-1315 का ₹5,985 एडवांस आया: UPI में देखें",
+   "body": "UPI reference 412345200060. Confirm on the order once you see it.",
+   "bodyHi": "UPI रेफ़रेंस 412345200060। पैसा दिखे तो ऑर्डर पर पक्का करें।",
+   "order": "SUT-1315",
+   "at": "2026-12-11T21:23:26.759Z"
+  },
+  {
+   "id": "cmxjhtd0v00314dkcdzy0ru6r",
+   "kind": "ORDER",
+   "title": "SUT-1315 is ready: 30 Chanderi Dupatta: Ambi. Dispatch?",
+   "titleHi": "SUT-1315 तैयार: 30 चंदेरी दुपट्टा। भेज दें?",
+   "body": "Sutra will make the tax invoice, check the e-way bill and tell the buyer.",
+   "bodyHi": "Sutra बिल बनाएगा, ई-वे बिल देखेगा और ख़रीदार को बताएगा।",
+   "order": "SUT-1315",
+   "at": "2026-12-11T21:23:27.919Z"
+  }
+ ],
+ "thread": {
+  "status": "DONE",
+  "waitingFor": null
+ },
+ "steps": [
+  {
+   "id": "cmxjht7iv00054dkcywp4vwud",
+   "agent": "ORCHESTRATOR",
+   "action": "new WhatsApp",
+   "detail": "Neel Textiles: \"Hello, we need 30 chanderi dupattas by 10 Jan\" → Sales",
+   "brain": null,
+   "at": "2026-12-11T21:23:20.791Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjht89m00074dkcfbnsfmfc",
+   "agent": "SALES",
+   "action": "read WhatsApp",
+   "detail": "\"Hello, we need 30 chanderi dupattas by 10 Jan\" → 30 × Chanderi Dupatta: Ambi, wanted by 10 Jan",
+   "brain": "ai:groq/openai/gpt-oss-120b",
+   "at": "2026-12-11T21:23:21.755Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjht9j1000h4dkcyjkymqvw",
+   "agent": "SALES",
+   "action": "opened order",
+   "detail": "SUT-1315 · proforma KH/P26-27/0086 · ₹25,830 incl. GST",
+   "brain": null,
+   "at": "2026-12-11T21:23:23.389Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjht9le000l4dkcdlkhyrr0",
+   "agent": "SALES",
+   "action": "whatsapp → buyer",
+   "detail": "Thank you! Request SUT-1315: 30 × Chanderi Dupatta: Ambi, by 10 Jan. Proforma KH/P26-27/0086: ₹25,830 incl. GST. We are checking production and materials and will confirm shortly.",
+   "brain": null,
+   "at": "2026-12-11T21:23:23.474Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjht9nf000n4dkcsejrku1m",
+   "agent": "INVENTORY",
+   "action": "checked materials",
+   "detail": "recipe for 30 × Chanderi Dupatta: Ambi: everything in store",
+   "brain": null,
+   "at": "2026-12-11T21:23:23.547Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjht9nu000p4dkc9bb70bc2",
+   "agent": "PRODUCTION",
+   "action": "planned production",
+   "detail": "0 ready now · 18.29/day on 40 machines after other orders · 1 day-off event(s) counted → 0 by 10 Jan, all 30 by 13 Jan",
+   "brain": null,
+   "at": "2026-12-11T21:23:23.563Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjht9o1000r4dkclzicgcd5",
+   "agent": "FINANCE",
+   "action": "checked price",
+   "detail": "₹820/pc vs cost ₹697.2 → margin 15% · order ₹25,830 → ask 20% advance",
+   "brain": null,
+   "at": "2026-12-11T21:23:23.570Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjht9qq000t4dkcgr8d68ht",
+   "agent": "PRODUCTION",
+   "action": "asked cluster",
+   "detail": "Chanderi Handloom Cluster: 6 makers offered free looms for 30 of the 30 short by 10 Jan, cheapest used first (Rehman Silk House 30, Koli Hathkargha 30, Vishwakarma Textiles 30, Shabana Handloom 30, …)",
+   "brain": null,
+   "at": "2026-12-11T21:23:23.667Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjht9th000v4dkcoq24t3o5",
+   "agent": "FINANCE",
+   "action": "priced options",
+   "detail": "WITH_CLUSTER: all by 10 Jan, cost ₹820/pc → floor ₹920, ask ₹950 · OWN_LATER: all by 13 Jan, cost ₹697.2/pc → floor ₹780, ask ₹820",
+   "brain": null,
+   "at": "2026-12-11T21:23:23.765Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjht9w2000z4dkcrdel54n2",
+   "agent": "SALES",
+   "action": "whatsapp → buyer",
+   "detail": "Namaste Neel Textiles 🙏 Thank you for your order: 30 × Chanderi Dupatta: Ambi, wanted by 10 Jan. Here is what we can offer: 1) All 30 by 10 Jan (1 partner maker from our cluster joins in): ₹950/pc, total ₹28,500 2) All 30 by 13 Jan, made in our own unit: ₹820/pc, total ₹24,600 Reply 1 or 2 to choose, or send your price. Order SUT-1315.",
+   "brain": null,
+   "at": "2026-12-11T21:23:23.858Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjht9wl00114dkce7pe2yx1",
+   "agent": "SALES",
+   "action": "offered deal",
+   "detail": "we offer WITH_CLUSTER ₹950 / OWN_LATER ₹820 per piece",
+   "brain": null,
+   "at": "2026-12-11T21:23:23.877Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtat400164dkcr5j4nofm",
+   "agent": "SALES",
+   "action": "read reply",
+   "detail": "\"ok, option 1\" → accept (WITH_CLUSTER)",
+   "brain": "ai:groq/openai/gpt-oss-120b",
+   "at": "2026-12-11T21:23:25.049Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtazg001c4dkco8yelqjp",
+   "agent": "SALES",
+   "action": "whatsapp → buyer",
+   "detail": "Deal ✅ 30 × Chanderi Dupatta: Ambi at ₹950/pc, total ₹28,500. Delivery: all 30 by 10 Jan (1 partner maker from our cluster joins in). Order SUT-1315. Thank you, Neel Textiles 🙏 Revised proforma KH/P26-27/0087: ₹29,925 incl. GST.",
+   "brain": null,
+   "at": "2026-12-11T21:23:25.277Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtb05001e4dkctr0gkihh",
+   "agent": "SALES",
+   "action": "deal agreed",
+   "detail": "WITH_CLUSTER: 30 × ₹950 (floor ₹920) · margin 13.7% · proforma KH/P26-27/0087 ₹29,925",
+   "brain": null,
+   "at": "2026-12-11T21:23:25.301Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtb45001k4dkccxqzmtn0",
+   "agent": "ORCHESTRATOR",
+   "action": "asked owner",
+   "detail": "Deal: agreed ₹950/pc (floor ₹920); our looms 0, 1 cluster weavers 30. all 30 by 10 Jan · materials in store · margin 13.7%, 20% advance → waiting for Accept in the app",
+   "brain": null,
+   "at": "2026-12-11T21:23:25.446Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtbod001q4dkcy88nemx1",
+   "agent": "SALES",
+   "action": "whatsapp → buyer",
+   "detail": "✅ Confirmed: order SUT-1315. all 30 pieces by 10 Jan.",
+   "brain": null,
+   "at": "2026-12-11T21:23:26.174Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtbq100204dkcp0sxjghk",
+   "agent": "FINANCE",
+   "action": "asked advance",
+   "detail": "20% = ₹5,985 straight to kushwaha.handloom@demo",
+   "brain": null,
+   "at": "2026-12-11T21:23:26.233Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtbq900224dkcgntw9x66",
+   "agent": "PRODUCTION",
+   "action": "shared work",
+   "detail": "DEAL-SUT-1315: Vishwakarma Textiles 30 (SUT-1316) · each partner accepts in their own app",
+   "brain": null,
+   "at": "2026-12-11T21:23:26.242Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtbqx00264dkc8bxyx0rq",
+   "agent": "FINANCE",
+   "action": "whatsapp → buyer",
+   "detail": "To start production please pay an advance of ₹5,985 (20%) to UPI kushwaha.handloom@demo: upi://pay?pa=kushwaha.handloom%40demo&pn=Kushwaha%20Handloom&am=5985.00&cu=INR&tn=Advance%20SUT-1315 Then reply with the 12-digit UPI reference (UTR).",
+   "brain": null,
+   "at": "2026-12-11T21:23:26.265Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtc60002d4dkcbdj2qqf9",
+   "agent": "FINANCE",
+   "action": "advance claimed",
+   "detail": "buyer says paid, UTR 412345200060 → owner asked to confirm on the order",
+   "brain": null,
+   "at": "2026-12-11T21:23:26.808Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtc6u002h4dkcxd9tp5cg",
+   "agent": "FINANCE",
+   "action": "whatsapp → buyer",
+   "detail": "Thank you! We will confirm as soon as UTR 412345200060 shows in our account.",
+   "brain": null,
+   "at": "2026-12-11T21:23:26.838Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtchm002l4dkctu4bk26y",
+   "agent": "PRODUCTION",
+   "action": "production on",
+   "detail": "advance in, SUT-1315 goes on the floor: 30 × Chanderi Dupatta: Ambi",
+   "brain": null,
+   "at": "2026-12-11T21:23:27.226Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtci9002p4dkcdtx1k70l",
+   "agent": "PRODUCTION",
+   "action": "whatsapp → buyer",
+   "detail": "Advance received, thank you. Production of your 30 × Chanderi Dupatta: Ambi has started.",
+   "brain": null,
+   "at": "2026-12-11T21:23:27.249Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtd0n002z4dkcze91hcbc",
+   "agent": "PRODUCTION",
+   "action": "ready to ship",
+   "detail": "all 30 Chanderi Dupatta: Ambi in stock → asking owner to dispatch",
+   "brain": null,
+   "at": "2026-12-11T21:23:27.911Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtd1p00354dkckxx8um4p",
+   "agent": "PRODUCTION",
+   "action": "whatsapp → buyer",
+   "detail": "Good news: all 30 pieces of order SUT-1315 are ready. Dispatch soon.",
+   "brain": null,
+   "at": "2026-12-11T21:23:27.949Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtdjd003h4dkco0nvs74n",
+   "agent": "FINANCE",
+   "action": "invoiced",
+   "detail": "KH/26-27/0027 ₹29,925 · advance ₹5,985 · balance ₹23,940 in khata",
+   "brain": null,
+   "at": "2026-12-11T21:23:28.585Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtdjl003j4dkc9z040aml",
+   "agent": "FINANCE",
+   "action": "e-way bill",
+   "detail": "not needed for this consignment",
+   "brain": null,
+   "at": "2026-12-11T21:23:28.593Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtdkg003n4dkcbtpu9r0f",
+   "agent": "FINANCE",
+   "action": "whatsapp → buyer",
+   "detail": "🚚 Order SUT-1315 dispatched via VRL Logistics, LR E2E-LR-1. Invoice KH/26-27/0027: ₹29,925. Balance due ₹23,940. Pay the balance: upi://pay?pa=kushwaha.handloom%40demo&pn=Kushwaha%20Handloom&am=23940.00&cu=INR&tn=KH%2F26-27%2F0027",
+   "brain": null,
+   "at": "2026-12-11T21:23:28.624Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtdzp003q4dkcgt7pdpis",
+   "agent": "FINANCE",
+   "action": "refused UTR",
+   "detail": "UTR 412345200060 was already given for SUT-1315 → asked the buyer for this payment's reference",
+   "brain": null,
+   "at": "2026-12-11T21:23:29.173Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhte09003u4dkc064crlxo",
+   "agent": "FINANCE",
+   "action": "whatsapp → buyer",
+   "detail": "UTR 412345200060 was already used for an earlier payment. Please check your UPI app and send the 12-digit reference of this payment.",
+   "brain": null,
+   "at": "2026-12-11T21:23:29.194Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhteg7003z4dkc8kq8hszh",
+   "agent": "FINANCE",
+   "action": "payment claimed",
+   "detail": "UTR 998877200060 for KH/26-27/0027 → owner asked to settle in khata",
+   "brain": null,
+   "at": "2026-12-11T21:23:29.767Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhteh500434dkcvgu9m77c",
+   "agent": "FINANCE",
+   "action": "whatsapp → buyer",
+   "detail": "Thank you! Payment reference 998877200060 noted; we will confirm once it reaches us.",
+   "brain": null,
+   "at": "2026-12-11T21:23:29.801Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtewo00474dkctuoq3k1z",
+   "agent": "FINANCE",
+   "action": "whatsapp → buyer",
+   "detail": "Payment received for order SUT-1315. Thank you for your business! 🙏",
+   "brain": null,
+   "at": "2026-12-11T21:23:30.361Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtex500494dkctqpxoqv2",
+   "agent": "FINANCE",
+   "action": "books closed",
+   "detail": "SUT-1315 paid in full; khata settled",
+   "brain": null,
+   "at": "2026-12-11T21:23:30.378Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtexj004b4dkc1d2t4th4",
+   "agent": "ORCHESTRATOR",
+   "action": "order closed",
+   "detail": "SUT-1315: WhatsApp → plan → advance → production → dispatch → paid · ₹29,925 at 13.7% margin",
+   "brain": null,
+   "at": "2026-12-11T21:23:30.391Z",
+   "order": "SUT-1315"
+  }
+ ],
+ "messages": [
+  {
+   "id": "cmxjht9fb000d4dkcxlsf696u",
+   "sender": "BUYER",
+   "text": "Hello, we need 30 chanderi dupattas by 10 Jan",
+   "hi": "नमस्ते, हमें 30 चंदेरी दुपट्टे 10 जनवरी तक चाहिए।",
+   "en": "Hello, we need 30 chanderi dupattas by 10 Jan",
+   "at": "2026-12-11T21:23:23.255Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjht9kp000j4dkcbss9a4hd",
+   "sender": "SUTRA",
+   "text": "ऑर्डर SUT-1315: 30 × चंदेरी दुपट्टा, 10 Jan तक। प्रोफ़ॉर्मा ₹25,830। ख़रीदार को बताया कि जल्द पक्का करेंगे।",
+   "hi": "ऑर्डर SUT-1315: 30 × चंदेरी दुपट्टा, 10 Jan तक। प्रोफ़ॉर्मा ₹25,830। ख़रीदार को बताया कि जल्द पक्का करेंगे।",
+   "en": "Thank you! Request SUT-1315: 30 × Chanderi Dupatta: Ambi, by 10 Jan.\nProforma KH/P26-27/0086: ₹25,830 incl. GST.\nWe are checking production and materials and will confirm shortly.",
+   "at": "2026-12-11T21:23:23.450Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjht9v2000x4dkckc1wrtwb",
+   "sender": "SUTRA",
+   "text": "🤖 Sutra ने मोलभाव किया: Neel Textiles, 30 चंदेरी दुपट्टा। हमारा ऑफ़र (राउंड 1): क्लस्टर साथियों के साथ (10 जन॰ तक) ₹950/पीस; सिर्फ़ अपने करघे (13 जन॰ तक) ₹820/पीस।",
+   "hi": "🤖 Sutra ने मोलभाव किया: Neel Textiles, 30 चंदेरी दुपट्टा। हमारा ऑफ़र (राउंड 1): क्लस्टर साथियों के साथ (10 जन॰ तक) ₹950/पीस; सिर्फ़ अपने करघे (13 जन॰ तक) ₹820/पीस।",
+   "en": "Namaste Neel Textiles 🙏 Thank you for your order: 30 × Chanderi Dupatta: Ambi, wanted by 10 Jan.\nHere is what we can offer:\n1) All 30 by 10 Jan (1 partner maker from our cluster joins in): ₹950/pc, total ₹28,500\n2) All 30 by 13 Jan, made in our own unit: ₹820/pc, total ₹24,600\nReply 1 or 2 to choose, or send your price. Order SUT-1315.",
+   "at": "2026-12-11T21:23:23.822Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtaeh00144dkcal0l0mjx",
+   "sender": "BUYER",
+   "text": "ok, option 1",
+   "hi": null,
+   "en": "ok, option 1",
+   "at": "2026-12-11T21:23:24.521Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtayf001a4dkcpbumxut5",
+   "sender": "SUTRA",
+   "text": "🤖 सौदा पक्का ✅ Neel Textiles: 30 चंदेरी दुपट्टा ₹950/पीस, कुल ₹28,500। मार्जिन 13.7%। डिलीवरी 10 जन॰ तक, 1 क्लस्टर साथी जुड़ेंगे।",
+   "hi": "🤖 सौदा पक्का ✅ Neel Textiles: 30 चंदेरी दुपट्टा ₹950/पीस, कुल ₹28,500। मार्जिन 13.7%। डिलीवरी 10 जन॰ तक, 1 क्लस्टर साथी जुड़ेंगे।",
+   "en": "Deal ✅ 30 × Chanderi Dupatta: Ambi at ₹950/pc, total ₹28,500.\nDelivery: all 30 by 10 Jan (1 partner maker from our cluster joins in).\nOrder SUT-1315. Thank you, Neel Textiles 🙏\nRevised proforma KH/P26-27/0087: ₹29,925 incl. GST.",
+   "at": "2026-12-11T21:23:25.240Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtb1f001g4dkcl2no8d09",
+   "sender": "SUTRA",
+   "text": "🤖 Sutra ने तैयार किया: Neel Textiles को 30 चंदेरी दुपट्टा 10 जन॰ तक चाहिए। मोलभाव: ₹950/पीस पर तय (न्यूनतम ₹920)। हमारे लूम 0, क्लस्टर के 1 बुनकर 30। पूरे 30 10 जन॰ तक। माल पूरा है। मुनाफ़ा 13.7%, एडवांस 20%। मंज़ूर करें तो Sutra एडवांस माँगेगा और माल का ऑर्डर भेजेगा, और बुनकरों को काम भेजेगा।",
+   "hi": "🤖 Sutra ने तैयार किया: Neel Textiles को 30 चंदेरी दुपट्टा 10 जन॰ तक चाहिए। मोलभाव: ₹950/पीस पर तय (न्यूनतम ₹920)। हमारे लूम 0, क्लस्टर के 1 बुनकर 30। पूरे 30 10 जन॰ तक। माल पूरा है। मुनाफ़ा 13.7%, एडवांस 20%। मंज़ूर करें तो Sutra एडवांस माँगेगा और माल का ऑर्डर भेजेगा, और बुनकरों को काम भेजेगा।",
+   "en": "Sutra prepared: Neel Textiles wants 30 Chanderi Dupatta: Ambi by 10 Jan. Deal: agreed ₹950/pc (floor ₹920); our looms 0, 1 cluster weavers 30. all 30 by 10 Jan; materials in store; margin 13.7%, 20% advance. Accept and Sutra asks the advance and orders the materials, and sends the partner weavers their work.",
+   "at": "2026-12-11T21:23:25.348Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtbi3001m4dkcb3s5lueh",
+   "sender": "PRODUCER",
+   "text": "ऑर्डर मंज़ूर। 30 पीस 10 जन॰ तक, पूरे 30 10 जन॰ तक।",
+   "hi": "ऑर्डर मंज़ूर। 30 पीस 10 जन॰ तक, पूरे 30 10 जन॰ तक।",
+   "en": "Order accepted. 30 pieces by 10 Jan, all 30 by 10 Jan.",
+   "at": "2026-12-11T21:23:25.947Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtbny001o4dkcr3ov78ap",
+   "sender": "SUTRA",
+   "text": "✅ ऑर्डर SUT-1315 पक्का। ख़रीदार को तारीख़ बताई।",
+   "hi": "✅ ऑर्डर SUT-1315 पक्का। ख़रीदार को तारीख़ बताई।",
+   "en": "✅ Confirmed: order SUT-1315. all 30 pieces by 10 Jan.",
+   "at": "2026-12-11T21:23:26.158Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtbop001u4dkcf5sf73of",
+   "sender": "PRODUCER",
+   "text": "उत्पादन शुरू करने के लिए ₹5,985 (20%) एडवांस माँगा। पैसा सीधे आपके UPI kushwaha.handloom@demo में आएगा।",
+   "hi": "उत्पादन शुरू करने के लिए ₹5,985 (20%) एडवांस माँगा। पैसा सीधे आपके UPI kushwaha.handloom@demo में आएगा।",
+   "en": "Please pay an advance of ₹5,985 (20%) to start production. It goes straight to Kushwaha Handloom's UPI ID kushwaha.handloom@demo.",
+   "at": "2026-12-11T21:23:26.185Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtbql00244dkcinnvsqvy",
+   "sender": "SUTRA",
+   "text": "₹5,985 (20%) एडवांस का UPI लिंक ख़रीदार को भेजा।",
+   "hi": "₹5,985 (20%) एडवांस का UPI लिंक ख़रीदार को भेजा।",
+   "en": "To start production please pay an advance of ₹5,985 (20%) to UPI kushwaha.handloom@demo:\nupi://pay?pa=kushwaha.handloom%40demo&pn=Kushwaha%20Handloom&am=5985.00&cu=INR&tn=Advance%20SUT-1315\nThen reply with the 12-digit UPI reference (UTR).",
+   "at": "2026-12-11T21:23:26.253Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtc4k00294dkcahs84bzy",
+   "sender": "BUYER",
+   "text": "Advance of ₹5,985 paid. UPI reference 412345200060.",
+   "hi": "₹5,985 एडवांस भेज दिया। UPI रेफ़रेंस 412345200060। खाते में देखकर \"मिल गया\" दबाएँ।",
+   "en": "Advance of ₹5,985 paid. UPI reference 412345200060.",
+   "at": "2026-12-11T21:23:26.756Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtc6l002f4dkctgdlto0i",
+   "sender": "SUTRA",
+   "text": "Thank you! We will confirm as soon as UTR 412345200060 shows in our account.",
+   "hi": null,
+   "en": "Thank you! We will confirm as soon as UTR 412345200060 shows in our account.",
+   "at": "2026-12-11T21:23:26.830Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtcfs002j4dkckkrvv4lb",
+   "sender": "PRODUCER",
+   "text": "एडवांस ₹5,985 मिल गया, धन्यवाद। काम शुरू है।",
+   "hi": "एडवांस ₹5,985 मिल गया, धन्यवाद। काम शुरू है।",
+   "en": "Advance of ₹5,985 received, thank you. Production is on.",
+   "at": "2026-12-11T21:23:27.160Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtchz002n4dkcthsylk73",
+   "sender": "SUTRA",
+   "text": "एडवांस मिला। 30 चंदेरी दुपट्टा का काम शुरू।",
+   "hi": "एडवांस मिला। 30 चंदेरी दुपट्टा का काम शुरू।",
+   "en": "Advance received, thank you. Production of your 30 × Chanderi Dupatta: Ambi has started.",
+   "at": "2026-12-11T21:23:27.240Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtd1c00334dkculqw8bbt",
+   "sender": "SUTRA",
+   "text": "SUT-1315 का पूरा माल तैयार, ख़रीदार को बताया।",
+   "hi": "SUT-1315 का पूरा माल तैयार, ख़रीदार को बताया।",
+   "en": "Good news: all 30 pieces of order SUT-1315 are ready. Dispatch soon.",
+   "at": "2026-12-11T21:23:27.937Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtdh1003d4dkc52gn8dvo",
+   "sender": "PRODUCER",
+   "text": "माल भेज दिया (VRL Logistics, LR E2E-LR-1)। बिल साथ में है।",
+   "hi": "माल भेज दिया (VRL Logistics, LR E2E-LR-1)। बिल साथ में है।",
+   "en": "Dispatched today via VRL Logistics, LR E2E-LR-1. The invoice is attached to the order.",
+   "at": "2026-12-11T21:23:28.502Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtdk4003l4dkcdfxk9vku",
+   "sender": "SUTRA",
+   "text": "माल भेजा। बिल KH/26-27/0027 ₹29,925, बाकी ₹23,940 का UPI लिंक ख़रीदार को भेजा।",
+   "hi": "माल भेजा। बिल KH/26-27/0027 ₹29,925, बाकी ₹23,940 का UPI लिंक ख़रीदार को भेजा।",
+   "en": "🚚 Order SUT-1315 dispatched via VRL Logistics, LR E2E-LR-1.\nInvoice KH/26-27/0027: ₹29,925. Balance due ₹23,940.\nPay the balance: upi://pay?pa=kushwaha.handloom%40demo&pn=Kushwaha%20Handloom&am=23940.00&cu=INR&tn=KH%2F26-27%2F0027",
+   "at": "2026-12-11T21:23:28.613Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhte03003s4dkcbvoyt4ez",
+   "sender": "SUTRA",
+   "text": "UTR 412345200060 was already used for an earlier payment. Please check your UPI app and send the 12-digit reference of this payment.",
+   "hi": null,
+   "en": "UTR 412345200060 was already used for an earlier payment. Please check your UPI app and send the 12-digit reference of this payment.",
+   "at": "2026-12-11T21:23:29.187Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtegu00414dkcw7w9j3bz",
+   "sender": "SUTRA",
+   "text": "Thank you! Payment reference 998877200060 noted; we will confirm once it reaches us.",
+   "hi": null,
+   "en": "Thank you! Payment reference 998877200060 noted; we will confirm once it reaches us.",
+   "at": "2026-12-11T21:23:29.790Z",
+   "order": "SUT-1315"
+  },
+  {
+   "id": "cmxjhtew300454dkczeryaswv",
+   "sender": "SUTRA",
+   "text": "पूरा पैसा मिला। ख़रीदार को धन्यवाद भेजा।",
+   "hi": "पूरा पैसा मिला। ख़रीदार को धन्यवाद भेजा।",
+   "en": "Payment received for order SUT-1315. Thank you for your business! 🙏",
+   "at": "2026-12-11T21:23:30.340Z",
+   "order": "SUT-1315"
+  }
+ ]
+}

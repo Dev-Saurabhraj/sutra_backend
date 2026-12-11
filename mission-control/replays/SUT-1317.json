@@ -1,0 +1,391 @@
+{
+ "savedAt": "2026-12-11T21:24:31.324Z",
+ "order": {
+  "code": "SUT-1317",
+  "status": "IN_PRODUCTION",
+  "qty": 400,
+  "rate": 3350,
+  "wantedBy": "2027-01-30T00:00:00.000Z",
+  "product": "Chanderi Silk-Cotton Saree: Asharfi Buti",
+  "productHi": "चंदेरी सिल्क-कॉटन साड़ी",
+  "buyer": "Saanjh Studio",
+  "buyerCity": "Mumbai",
+  "maker": "Kushwaha Handloom",
+  "looms": 40,
+  "advance": 422100,
+  "advanceStatus": "REQUESTED",
+  "dispatchedAt": null,
+  "deliveredAt": null,
+  "transporter": null,
+  "lr": null,
+  "parentCode": "DEAL-SUT-1317",
+  "partners": [
+   {
+    "code": "SUT-1322",
+    "qty": 45,
+    "status": "QUOTED",
+    "maker": "Ramesh Weaving Centre"
+   },
+   {
+    "code": "SUT-1318",
+    "qty": 66,
+    "status": "QUOTED",
+    "maker": "Vishwakarma Textiles"
+   },
+   {
+    "code": "SUT-1319",
+    "qty": 49,
+    "status": "QUOTED",
+    "maker": "Sitaram Handloom"
+   },
+   {
+    "code": "SUT-1320",
+    "qty": 31,
+    "status": "QUOTED",
+    "maker": "Kamla Bai Koli"
+   },
+   {
+    "code": "SUT-1321",
+    "qty": 80,
+    "status": "QUOTED",
+    "maker": "Bano Weaves"
+   }
+  ]
+ },
+ "alerts": [
+  {
+   "id": "cmxjhtlb5004r4dkczvvg3tuz",
+   "kind": "ORDER",
+   "title": "Saanjh Studio wants 400 Silk-Cotton Saree",
+   "titleHi": "Saanjh Studio को 400 चंदेरी सिल्क-कॉटन साड़ी चाहिए",
+   "body": "Wanted by 30 Jan. Check if you can deliver, then answer.",
+   "bodyHi": "30 जन॰ तक चाहिए। देखें कि दे पाएँगे, फिर जवाब दें।",
+   "order": "SUT-1317",
+   "at": "2026-12-11T21:23:38.657Z"
+  },
+  {
+   "id": "cmxjhtnxj00654dkcgk02z49a",
+   "kind": "ORDER",
+   "title": "Plan ready for SUT-1317: 400 Chanderi Silk-Cotton Saree: Asharfi Buti for Saanjh Studio. Accept?",
+   "titleHi": "SUT-1317 का प्लान तैयार: Saanjh Studio, 400 चंदेरी सिल्क-कॉटन साड़ी। मंज़ूर करें?",
+   "body": "Sutra prepared: Saanjh Studio wants 400 Chanderi Silk-Cotton Saree: Asharfi Buti by 30 Jan. Deal: buyer opened at ₹3000, agreed ₹3350/pc (floor ₹3330); our looms 129, 5 cluster weavers 271. all 400 by 30 Jan; materials in store; margin 10.6%, 30% advance. Accept and Sutra asks the advance and orders the materials, and sends the partner weavers their work.",
+   "bodyHi": "🤖 Sutra ने तैयार किया: Saanjh Studio को 400 चंदेरी सिल्क-कॉटन साड़ी 30 जन॰ तक चाहिए। मोलभाव: ख़रीदार ₹3000 से शुरू, ₹3350/पीस पर तय (न्यूनतम ₹3330)। हमारे लूम 129, क्लस्टर के 5 बुनकर 271। पूरे 400 30 जन॰ तक। माल पूरा है। मुनाफ़ा 10.6%, एडवांस 30%। मंज़ूर करें तो Sutra एडवांस माँगेगा और माल का ऑर्डर भेजेगा, और बुनकरों को काम भेजेगा।",
+   "order": "SUT-1317",
+   "at": "2026-12-11T21:23:42.055Z"
+  }
+ ],
+ "thread": {
+  "status": "WAITING",
+  "waitingFor": "ADVANCE"
+ },
+ "steps": [
+  {
+   "id": "cmxjhtjh8004h4dkcyqipeduj",
+   "agent": "ORCHESTRATOR",
+   "action": "new WhatsApp",
+   "detail": "Saanjh Studio: \"Need 400 cotton sarees by 30 Jan, best price 3000 per piece\" → Sales",
+   "brain": null,
+   "at": "2026-12-11T21:23:36.285Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtk40004j4dkc7vc56s5m",
+   "agent": "SALES",
+   "action": "read WhatsApp",
+   "detail": "\"Need 400 cotton sarees by 30 Jan, best price 3000 per piece\" → 400 × Chanderi Silk-Cotton Saree: Asharfi Buti, wanted by 30 Jan",
+   "brain": "ai:groq/openai/gpt-oss-120b",
+   "at": "2026-12-11T21:23:37.102Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtldb004t4dkctsksi519",
+   "agent": "SALES",
+   "action": "opened order",
+   "detail": "SUT-1317 · proforma KH/P26-27/0088 · ₹12,89,400 incl. GST",
+   "brain": null,
+   "at": "2026-12-11T21:23:38.736Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtlfk004x4dkcio7fmsgz",
+   "agent": "SALES",
+   "action": "whatsapp → buyer",
+   "detail": "Thank you! Request SUT-1317: 400 × Chanderi Silk-Cotton Saree: Asharfi Buti, by 30 Jan. Proforma KH/P26-27/0088: ₹12,89,400 incl. GST. We are checking production and materials and will confirm shortly.",
+   "brain": null,
+   "at": "2026-12-11T21:23:38.817Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtlhp004z4dkcxmcb6vwy",
+   "agent": "PRODUCTION",
+   "action": "planned production",
+   "detail": "0 ready now · 6.86/day on 40 machines after other orders · 1 day-off event(s) counted → 129 by 30 Jan, all 400 by 11 Mar",
+   "brain": null,
+   "at": "2026-12-11T21:23:38.893Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtlhr00514dkcliflxx25",
+   "agent": "INVENTORY",
+   "action": "checked materials",
+   "detail": "recipe for 400 × Chanderi Silk-Cotton Saree: Asharfi Buti: everything in store",
+   "brain": null,
+   "at": "2026-12-11T21:23:38.896Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtlhz00534dkcl47gy0p6",
+   "agent": "FINANCE",
+   "action": "checked price",
+   "detail": "₹3070/pc vs cost ₹2708 → margin 11.8% · order ₹12,89,400 → ask 30% advance",
+   "brain": null,
+   "at": "2026-12-11T21:23:38.904Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtlk000554dkc0yl2geqg",
+   "agent": "PRODUCTION",
+   "action": "asked cluster",
+   "detail": "Chanderi Handloom Cluster: 9 makers offered free looms for 271 of the 271 short by 30 Jan, cheapest used first (Rehman Silk House 88, Bano Weaves 80, Ramesh Weaving Centre 78, Koli Hathkargha 74, …)",
+   "brain": null,
+   "at": "2026-12-11T21:23:38.977Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtllr00574dkcs5msde1l",
+   "agent": "FINANCE",
+   "action": "priced options",
+   "detail": "WITH_CLUSTER: all by 30 Jan, cost ₹2993.88/pc → floor ₹3330, ask ₹3430 · OWN_LATER: all by 11 Mar, cost ₹2708/pc → floor ₹3010, ask ₹3070 · buyer wants ₹3000",
+   "brain": null,
+   "at": "2026-12-11T21:23:39.039Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtlo4005b4dkckphsbn6b",
+   "agent": "SALES",
+   "action": "whatsapp → buyer",
+   "detail": "Namaste Saanjh Studio 🙏 Thank you for your order: 400 × Chanderi Silk-Cotton Saree: Asharfi Buti, wanted by 30 Jan. We can't do ₹3,000/pc on this order, but here is what we can offer: 1) All 400 by 30 Jan (5 partner makers from our cluster join in): ₹3,430/pc, total ₹13,72,000 2) 129 by 30 Jan, remaining 271 by 11 Mar, made in our own unit: ₹3,070/pc, total ₹12,28,000 Reply 1 or 2 to choose, or send your price. Order SUT-1317.",
+   "brain": null,
+   "at": "2026-12-11T21:23:39.125Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtlou005d4dkcb34naxrc",
+   "agent": "SALES",
+   "action": "offered deal",
+   "detail": "buyer ₹3000 → we offer WITH_CLUSTER ₹3430 / OWN_LATER ₹3070 per piece",
+   "brain": null,
+   "at": "2026-12-11T21:23:39.150Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtmfh005i4dkcgdfotg9d",
+   "agent": "SALES",
+   "action": "read reply",
+   "detail": "\"Can you do 3200? need all by 30 Jan\" → counter ₹3200 (WITH_CLUSTER)",
+   "brain": "ai:groq/openai/gpt-oss-120b",
+   "at": "2026-12-11T21:23:40.109Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtmji005m4dkcc5xi53c1",
+   "agent": "SALES",
+   "action": "whatsapp → buyer",
+   "detail": "Thank you, Saanjh Studio. Our revised offer for 400 × Chanderi Silk-Cotton Saree: Asharfi Buti: ₹3,200/pc works only with the later delivery. Here is what we can offer: 1) All 400 by 30 Jan (5 partner makers from our cluster join in): ₹3,380/pc, total ₹13,52,000 2) 129 by 30 Jan, remaining 271 by 11 Mar, made in our own unit: ₹3,200/pc, total ₹12,80,000 Reply 1 or 2 to choose, or send your price. Order SUT-1317.",
+   "brain": null,
+   "at": "2026-12-11T21:23:40.254Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtmk1005o4dkc8gdfmw11",
+   "agent": "SALES",
+   "action": "countered",
+   "detail": "round 2: buyer ₹3200 → we offer WITH_CLUSTER ₹3380 / OWN_LATER ₹3200 per piece",
+   "brain": null,
+   "at": "2026-12-11T21:23:40.273Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtnq3005t4dkcm267h2r8",
+   "agent": "SALES",
+   "action": "read reply",
+   "detail": "\"3350 for option 1, last price\" → counter ₹3350 (WITH_CLUSTER)",
+   "brain": "ai:groq/openai/gpt-oss-120b",
+   "at": "2026-12-11T21:23:41.787Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtnv3005z4dkcdiaesepr",
+   "agent": "SALES",
+   "action": "whatsapp → buyer",
+   "detail": "Deal ✅ 400 × Chanderi Silk-Cotton Saree: Asharfi Buti at ₹3,350/pc, total ₹13,40,000. Delivery: all 400 by 30 Jan (5 partner makers from our cluster join in). Order SUT-1317. Thank you, Saanjh Studio 🙏 Revised proforma KH/P26-27/0089: ₹14,07,000 incl. GST.",
+   "brain": null,
+   "at": "2026-12-11T21:23:41.967Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtnvq00614dkcfgwbnvmm",
+   "agent": "SALES",
+   "action": "deal agreed",
+   "detail": "WITH_CLUSTER: 400 × ₹3350 (buyer opened ₹3000, floor ₹3330) · margin 10.6% · proforma KH/P26-27/0089 ₹14,07,000",
+   "brain": null,
+   "at": "2026-12-11T21:23:41.991Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtnya00674dkc01srp4at",
+   "agent": "ORCHESTRATOR",
+   "action": "asked owner",
+   "detail": "Deal: buyer opened at ₹3000, agreed ₹3350/pc (floor ₹3330); our looms 129, 5 cluster weavers 271. all 400 by 30 Jan · materials in store · margin 10.6%, 30% advance → waiting for Accept in the app",
+   "brain": null,
+   "at": "2026-12-11T21:23:42.082Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtooc006d4dkc65qhilqr",
+   "agent": "SALES",
+   "action": "whatsapp → buyer",
+   "detail": "✅ Confirmed: order SUT-1317. all 400 pieces by 30 Jan.",
+   "brain": null,
+   "at": "2026-12-11T21:23:43.020Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtoq6006j4dkcq8y01ez1",
+   "agent": "FINANCE",
+   "action": "asked advance",
+   "detail": "30% = ₹4,22,100 straight to kushwaha.handloom@demo",
+   "brain": null,
+   "at": "2026-12-11T21:23:43.086Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtos1006p4dkcf3bb1lbo",
+   "agent": "FINANCE",
+   "action": "whatsapp → buyer",
+   "detail": "To start production please pay an advance of ₹4,22,100 (30%) to UPI kushwaha.handloom@demo: upi://pay?pa=kushwaha.handloom%40demo&pn=Kushwaha%20Handloom&am=422100.00&cu=INR&tn=Advance%20SUT-1317 Then reply with the 12-digit UPI reference (UTR).",
+   "brain": null,
+   "at": "2026-12-11T21:23:43.153Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtpaj007h4dkcz7s24yh4",
+   "agent": "PRODUCTION",
+   "action": "shared work",
+   "detail": "DEAL-SUT-1317: Vishwakarma Textiles 66 (SUT-1318), Sitaram Handloom 49 (SUT-1319), Kamla Bai Koli 31 (SUT-1320), Bano Weaves 80 (SUT-1321), Ramesh Weaving Centre 45 (SUT-1322) · each partner accepts in their own app",
+   "brain": null,
+   "at": "2026-12-11T21:23:43.819Z",
+   "order": "SUT-1317"
+  }
+ ],
+ "messages": [
+  {
+   "id": "cmxjhtlaz004p4dkcm6wa96wa",
+   "sender": "BUYER",
+   "text": "Need 400 cotton sarees by 30 Jan, best price 3000 per piece",
+   "hi": "मुझे 400 कॉटन साड़ियाँ 30 जनवरी तक चाहिए, सबसे अच्छा दाम 3000 प्रति पीस",
+   "en": "Need 400 cotton sarees by 30 Jan, best price 3000 per piece",
+   "at": "2026-12-11T21:23:38.651Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtleq004v4dkcbz47t2b1",
+   "sender": "SUTRA",
+   "text": "ऑर्डर SUT-1317: 400 × चंदेरी सिल्क-कॉटन साड़ी, 30 Jan तक। प्रोफ़ॉर्मा ₹12,89,400। ख़रीदार को बताया कि जल्द पक्का करेंगे।",
+   "hi": "ऑर्डर SUT-1317: 400 × चंदेरी सिल्क-कॉटन साड़ी, 30 Jan तक। प्रोफ़ॉर्मा ₹12,89,400। ख़रीदार को बताया कि जल्द पक्का करेंगे।",
+   "en": "Thank you! Request SUT-1317: 400 × Chanderi Silk-Cotton Saree: Asharfi Buti, by 30 Jan.\nProforma KH/P26-27/0088: ₹12,89,400 incl. GST.\nWe are checking production and materials and will confirm shortly.",
+   "at": "2026-12-11T21:23:38.786Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtlnd00594dkcdw16waxp",
+   "sender": "SUTRA",
+   "text": "🤖 Sutra ने मोलभाव किया: Saanjh Studio, 400 चंदेरी सिल्क-कॉटन साड़ी। खरीदार ने ₹3,000/पीस कहा। हमारा ऑफ़र (राउंड 1): क्लस्टर साथियों के साथ (30 जन॰ तक) ₹3,430/पीस; सिर्फ़ अपने करघे (11 मार्च तक) ₹3,070/पीस।",
+   "hi": "🤖 Sutra ने मोलभाव किया: Saanjh Studio, 400 चंदेरी सिल्क-कॉटन साड़ी। खरीदार ने ₹3,000/पीस कहा। हमारा ऑफ़र (राउंड 1): क्लस्टर साथियों के साथ (30 जन॰ तक) ₹3,430/पीस; सिर्फ़ अपने करघे (11 मार्च तक) ₹3,070/पीस।",
+   "en": "Namaste Saanjh Studio 🙏 Thank you for your order: 400 × Chanderi Silk-Cotton Saree: Asharfi Buti, wanted by 30 Jan.\nWe can't do ₹3,000/pc on this order, but here is what we can offer:\n1) All 400 by 30 Jan (5 partner makers from our cluster join in): ₹3,430/pc, total ₹13,72,000\n2) 129 by 30 Jan, remaining 271 by 11 Mar, made in our own unit: ₹3,070/pc, total ₹12,28,000\nReply 1 or 2 to choose, or send your price. Order SUT-1317.",
+   "at": "2026-12-11T21:23:39.098Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtm32005g4dkc9t1fki2d",
+   "sender": "BUYER",
+   "text": "Can you do 3200? need all by 30 Jan",
+   "hi": null,
+   "en": "Can you do 3200? need all by 30 Jan",
+   "at": "2026-12-11T21:23:39.662Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtmh9005k4dkcavmciq8c",
+   "sender": "SUTRA",
+   "text": "🤖 Sutra ने मोलभाव किया: Saanjh Studio, 400 चंदेरी सिल्क-कॉटन साड़ी। खरीदार ने ₹3,200/पीस कहा। हमारा ऑफ़र (राउंड 2): क्लस्टर साथियों के साथ (30 जन॰ तक) ₹3,380/पीस; सिर्फ़ अपने करघे (11 मार्च तक) ₹3,200/पीस।",
+   "hi": "🤖 Sutra ने मोलभाव किया: Saanjh Studio, 400 चंदेरी सिल्क-कॉटन साड़ी। खरीदार ने ₹3,200/पीस कहा। हमारा ऑफ़र (राउंड 2): क्लस्टर साथियों के साथ (30 जन॰ तक) ₹3,380/पीस; सिर्फ़ अपने करघे (11 मार्च तक) ₹3,200/पीस।",
+   "en": "Thank you, Saanjh Studio. Our revised offer for 400 × Chanderi Silk-Cotton Saree: Asharfi Buti:\n₹3,200/pc works only with the later delivery. Here is what we can offer:\n1) All 400 by 30 Jan (5 partner makers from our cluster join in): ₹3,380/pc, total ₹13,52,000\n2) 129 by 30 Jan, remaining 271 by 11 Mar, made in our own unit: ₹3,200/pc, total ₹12,80,000\nReply 1 or 2 to choose, or send your price. Order SUT-1317.",
+   "at": "2026-12-11T21:23:40.173Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtmxz005r4dkcbd12ahjz",
+   "sender": "BUYER",
+   "text": "3350 for option 1, last price",
+   "hi": null,
+   "en": "3350 for option 1, last price",
+   "at": "2026-12-11T21:23:40.776Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtnu7005x4dkcoikqtf00",
+   "sender": "SUTRA",
+   "text": "🤖 सौदा पक्का ✅ Saanjh Studio: 400 चंदेरी सिल्क-कॉटन साड़ी ₹3,350/पीस, कुल ₹13,40,000। खरीदार ने शुरू में ₹3,000/पीस कहा था। मार्जिन 10.6%। डिलीवरी 30 जन॰ तक, 5 क्लस्टर साथी जुड़ेंगे।",
+   "hi": "🤖 सौदा पक्का ✅ Saanjh Studio: 400 चंदेरी सिल्क-कॉटन साड़ी ₹3,350/पीस, कुल ₹13,40,000। खरीदार ने शुरू में ₹3,000/पीस कहा था। मार्जिन 10.6%। डिलीवरी 30 जन॰ तक, 5 क्लस्टर साथी जुड़ेंगे।",
+   "en": "Deal ✅ 400 × Chanderi Silk-Cotton Saree: Asharfi Buti at ₹3,350/pc, total ₹13,40,000.\nDelivery: all 400 by 30 Jan (5 partner makers from our cluster join in).\nOrder SUT-1317. Thank you, Saanjh Studio 🙏\nRevised proforma KH/P26-27/0089: ₹14,07,000 incl. GST.",
+   "at": "2026-12-11T21:23:41.936Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtnwj00634dkc3l0sjkrl",
+   "sender": "SUTRA",
+   "text": "🤖 Sutra ने तैयार किया: Saanjh Studio को 400 चंदेरी सिल्क-कॉटन साड़ी 30 जन॰ तक चाहिए। मोलभाव: ख़रीदार ₹3000 से शुरू, ₹3350/पीस पर तय (न्यूनतम ₹3330)। हमारे लूम 129, क्लस्टर के 5 बुनकर 271। पूरे 400 30 जन॰ तक। माल पूरा है। मुनाफ़ा 10.6%, एडवांस 30%। मंज़ूर करें तो Sutra एडवांस माँगेगा और माल का ऑर्डर भेजेगा, और बुनकरों को काम भेजेगा।",
+   "hi": "🤖 Sutra ने तैयार किया: Saanjh Studio को 400 चंदेरी सिल्क-कॉटन साड़ी 30 जन॰ तक चाहिए। मोलभाव: ख़रीदार ₹3000 से शुरू, ₹3350/पीस पर तय (न्यूनतम ₹3330)। हमारे लूम 129, क्लस्टर के 5 बुनकर 271। पूरे 400 30 जन॰ तक। माल पूरा है। मुनाफ़ा 10.6%, एडवांस 30%। मंज़ूर करें तो Sutra एडवांस माँगेगा और माल का ऑर्डर भेजेगा, और बुनकरों को काम भेजेगा।",
+   "en": "Sutra prepared: Saanjh Studio wants 400 Chanderi Silk-Cotton Saree: Asharfi Buti by 30 Jan. Deal: buyer opened at ₹3000, agreed ₹3350/pc (floor ₹3330); our looms 129, 5 cluster weavers 271. all 400 by 30 Jan; materials in store; margin 10.6%, 30% advance. Accept and Sutra asks the advance and orders the materials, and sends the partner weavers their work.",
+   "at": "2026-12-11T21:23:42.020Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtohs00694dkcun5a0vop",
+   "sender": "PRODUCER",
+   "text": "ऑर्डर मंज़ूर। 400 पीस 30 जन॰ तक, पूरे 400 30 जन॰ तक।",
+   "hi": "ऑर्डर मंज़ूर। 400 पीस 30 जन॰ तक, पूरे 400 30 जन॰ तक।",
+   "en": "Order accepted. 400 pieces by 30 Jan, all 400 by 30 Jan.",
+   "at": "2026-12-11T21:23:42.785Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtonr006b4dkcjtkylay2",
+   "sender": "SUTRA",
+   "text": "✅ ऑर्डर SUT-1317 पक्का। ख़रीदार को तारीख़ बताई।",
+   "hi": "✅ ऑर्डर SUT-1317 पक्का। ख़रीदार को तारीख़ बताई।",
+   "en": "✅ Confirmed: order SUT-1317. all 400 pieces by 30 Jan.",
+   "at": "2026-12-11T21:23:43.000Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtook006f4dkc5f74uv2w",
+   "sender": "PRODUCER",
+   "text": "उत्पादन शुरू करने के लिए ₹4,22,100 (30%) एडवांस माँगा। पैसा सीधे आपके UPI kushwaha.handloom@demo में आएगा।",
+   "hi": "उत्पादन शुरू करने के लिए ₹4,22,100 (30%) एडवांस माँगा। पैसा सीधे आपके UPI kushwaha.handloom@demo में आएगा।",
+   "en": "Please pay an advance of ₹4,22,100 (30%) to start production. It goes straight to Kushwaha Handloom's UPI ID kushwaha.handloom@demo.",
+   "at": "2026-12-11T21:23:43.029Z",
+   "order": "SUT-1317"
+  },
+  {
+   "id": "cmxjhtoqx006l4dkcbbmnz6a3",
+   "sender": "SUTRA",
+   "text": "₹4,22,100 (30%) एडवांस का UPI लिंक ख़रीदार को भेजा।",
+   "hi": "₹4,22,100 (30%) एडवांस का UPI लिंक ख़रीदार को भेजा।",
+   "en": "To start production please pay an advance of ₹4,22,100 (30%) to UPI kushwaha.handloom@demo:\nupi://pay?pa=kushwaha.handloom%40demo&pn=Kushwaha%20Handloom&am=422100.00&cu=INR&tn=Advance%20SUT-1317\nThen reply with the 12-digit UPI reference (UTR).",
+   "at": "2026-12-11T21:23:43.114Z",
+   "order": "SUT-1317"
+  }
+ ]
+}
