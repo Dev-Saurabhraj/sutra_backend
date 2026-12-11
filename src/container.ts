@@ -58,6 +58,7 @@ import { ChainBrain, type AgentBrain } from "./agents/brain.js";
 import { KeyhopperBrain } from "./agents/keyhopper-brain.js";
 import { ClaudeBrain } from "./agents/claude-brain.js";
 import { AgentRunner } from "./agents/agent-runner.js";
+import { AgentInboxRepository } from "./agents/agent-inbox.repository.js";
 import { postgresCheckpointer } from "./agents/checkpointer.js";
 
 export type Container = {
@@ -163,6 +164,9 @@ export function buildContainer(env: Env, logger: Logger, clock: Clock = systemCl
         () => postgresCheckpointer(env.DATABASE_URL),
         env.AGENT_BUSINESS_PHONE,
         logger,
+        new AgentInboxRepository(prisma),
+        // how long a crashed instance's agent work waits before another picks it up (the soak test shortens it)
+        { leaseMs: Number(process.env.AGENT_LEASE_MS) || undefined },
       )
     : null;
   agents?.register(bus);

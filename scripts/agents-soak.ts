@@ -23,6 +23,7 @@ const USE_AI = process.argv.includes("--ai");
 const KEEP = process.argv.includes("--keep");
 const CLEAN_ONLY = process.argv.includes("--clean");
 const WAIT_MS = USE_AI ? 120_000 : 45_000;
+const LEASE_MS = 4000; // our instance's lease: work it was doing is picked up this soon after a kill
 const OWNER = "+919800000001";
 const PREFIX = "+91960000";
 const RUN = String(Date.now()).slice(-6);
@@ -69,7 +70,7 @@ async function healthy(): Promise<boolean> {
 
 async function startApi() {
   const log = createWriteStream(LOG, { flags: "a" });
-  const env: NodeJS.ProcessEnv = { ...process.env, PORT: String(PORT), WHATSAPP_PHONE_NUMBER_ID: "", WHATSAPP_TOKEN: "", SUTRA_AGENTS: "on" };
+  const env: NodeJS.ProcessEnv = { ...process.env, PORT: String(PORT), WHATSAPP_PHONE_NUMBER_ID: "", WHATSAPP_TOKEN: "", SUTRA_AGENTS: "on", AGENT_LEASE_MS: String(LEASE_MS) };
   if (!USE_AI) Object.assign(env, { SUTRA_AI: "off", ANTHROPIC_API_KEY: "" });
   api = spawn(process.execPath, ["--import", "tsx", "--env-file-if-exists=.env", "src/server.ts"], { cwd: BACKEND, env, stdio: ["ignore", "pipe", "pipe"] });
   api.stdout?.pipe(log);
@@ -104,8 +105,8 @@ async function call(method: string, path: string, body?: unknown) {
   return text ? JSON.parse(text) : null;
 }
 
-const whatsapp = (from: string, text: string) =>
-  call("POST", "/webhooks/whatsapp", { entry: [{ changes: [{ value: { messages: [{ from: from.slice(1), type: "text", text: { body: text } }] } }] }] });
+const whatsapp = (from: string, text: string, id?: string) =>
+  call("POST", "/webhooks/whatsapp", { entry: [{ changes: [{ value: { messages: [{ ...(id ? { id } : {}), from: from.slice(1), type: "text", text: { body: text } }] } }] }] });
 
 async function login() {
   await call("POST", "/auth/otp/request", { phone: OWNER });
@@ -266,10 +267,12 @@ async function scenarios() {
   else {
     await startApi();
     ok(`API killed with ${cut.buyerPhone}'s thread RUNNING${cut.orderCode ? ` (order ${cut.orderCode} already made)` : " (no order yet)"}, restarted`);
-    await sleep(3000);
-    const after = await db.agentThread.findUnique({ where: { id: cut.id } });
-    check(after?.status !== "RUNNING", `after restart the cut thread is ${describe(after)}`,
-      `kill -9 the API while a thread is RUNNING, restart: nothing resumes or fails it, so it stays RUNNING for ever`);
+    // the dead instance's lease runs out, then a sweep (ours, or any other API on this database) picks the order up
+    const after = await settle(byId(cut.id), () => true, LEASE_MS * 5 + (USE_AI ? WAIT_MS : 10_000));
+    check(after && after.status !== "RUNNING" && after.status !== "FAILED" && after.orderCode, `after restart the cut order was picked up again → ${describe(after)}`,
+      `kill -9 the API while ${cut.buyerPhone}'s thread is RUNNING, restart: expect the stored message replayed on the same thread`);
+    const orders = await db.agentThread.count({ where: { buyerPhone: cut.buyerPhone, orderCode: { not: null } } });
+    check(orders === 1, `one order for the cut message, not two (${orders})`, `as above: the replay must reuse the cut thread`);
     t0 = new Date();
     await whatsapp(cut.buyerPhone!, "Hello? any update on my sarees?");
     const next = await settle(() => db.agentThread.findFirst({ where: { buyerPhone: cut!.buyerPhone, updatedAt: { gt: t0 } }, orderBy: { updatedAt: "desc" } }), () => true, 20_000);
@@ -287,12 +290,23 @@ async function scenarios() {
   await killApi();
   await startApi();
   await login();
-  await sleep(USE_AI ? 20_000 : 8000);
-  const got = await Promise.all(queued.map((p) => latest(p, t0)));
-  const lost = queued.filter((_, i) => !got[i]);
-  check(lost.length === 0, `kill right after 3 webhooks were answered 200 → ${3 - lost.length}/3 messages became threads`,
-    `POST 3 buyer webhooks (each answered 200 at once), kill -9 the API immediately, restart: the in-memory queue is gone and WhatsApp will not resend`);
-  for (const t of got) if (t?.status === "RUNNING") await settle(byId(t.id), () => true, 10_000);
+  const got = await Promise.all(queued.map((p) => settle(() => latest(p, t0), (t) => !!t.orderCode, LEASE_MS * 5 + WAIT_MS)));
+  const handled = got.filter((t) => t && t.status !== "FAILED" && t.orderCode).length;
+  check(handled === 3, `kill right after 3 webhooks were answered 200 → ${handled}/3 handled after restart (${got.map(describe).join(" · ")})`,
+    `POST 3 buyer webhooks (each answered 200 at once), kill -9 the API immediately, restart`);
+  const inbox = await db.inboundMessage.findMany({ where: { fromPhone: { in: queued }, receivedAt: { gte: t0 } }, select: { status: true } });
+  check(inbox.length === 3 && inbox.every((m) => m.status === "DONE"), `their stored messages: ${inbox.map((m) => m.status).join(", ") || "none"}`, "as above");
+
+  section("9b · WhatsApp sends the same message twice");
+  const R = phone(14);
+  const wamid = `wamid.SOAK${RUN}`;
+  t0 = new Date();
+  await Promise.all([whatsapp(R, "Need 7 chanderi dupattas by 12 Mar", wamid), whatsapp(R, "Need 7 chanderi dupattas by 12 Mar", wamid)]);
+  await whatsapp(R, "Need 7 chanderi dupattas by 12 Mar", wamid);
+  await settle(() => latest(R, t0));
+  const copies = await db.inboundMessage.count({ where: { providerId: wamid } });
+  const rThreads = await db.agentThread.count({ where: { buyerPhone: R, createdAt: { gt: t0 } } });
+  check(copies === 1 && rThreads === 1, `3 deliveries of ${wamid} → ${copies} stored, ${rThreads} order thread(s)`, `POST the same webhook (same message id) 3 times, 2 at once`);
 
   section("10 · the live demo was not touched");
   for (const d of demo) {
@@ -325,6 +339,9 @@ async function soakData() {
 async function invariants() {
   section("invariants");
   const { threads, mains, children } = await soakData();
+  const stuck = await db.inboundMessage.groupBy({ by: ["status"], where: { fromPhone: { startsWith: PREFIX } }, _count: true });
+  check(stuck.every((g) => g.status === "DONE"), `every stored buyer message handled (${stuck.map((g) => `${g.status} ${g._count}`).join(", ")})`,
+    "InboundMessage rows of soak phones still QUEUED or FAILED: see the API log");
   const failed = threads.filter((t) => t.status === "FAILED");
   check(failed.length === 0, `no FAILED threads (${threads.length} soak threads)`, `FAILED: ${failed.map((t) => `${t.buyerPhone} ${t.id}`).join(", ")}; see ${LOG}`);
   const running = threads.filter((t) => t.status === "RUNNING");
@@ -374,6 +391,8 @@ async function cleanup() {
     const ord = await tx.order.deleteMany({ where: { id: { in: gone.map((o) => o.id) } } });
     const pos = await tx.supplierOrder.deleteMany({ where: { id: { in: [...supplierOrderIds] } } });
     const th = await tx.agentThread.deleteMany({ where: { id: { in: threadIds } } }); // steps cascade
+    await tx.agentLease.deleteMany({ where: { threadId: { in: threadIds } } });
+    if (!keep.length) await tx.inboundMessage.deleteMany({ where: { fromPhone: { startsWith: PREFIX } } });
     const by = keep.length ? { count: 0 } : await tx.buyer.deleteMany({ where: { id: { in: buyers.map((b) => b.id) } } });
     return { alerts: alerts.count, messages: messages.count, proformas: proformas.count, orders: ord.count, supplierOrders: pos.count, threads: th.count, buyers: by.count };
   });

@@ -16,6 +16,12 @@ const DEAL: Record<string, { icon: string; colour: string }> = {
   "walked away": { icon: "🚪", colour: "1;91" },
 };
 const paint = (code: string, text: string) => `\x1b[${code}m${text}\x1b[0m`;
+// the journal keeps whole WhatsApp texts (UPI links included); one screen line each is enough to follow the story
+const MAX_DETAIL = 160;
+const short = (text: string) => {
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length > MAX_DETAIL ? `${flat.slice(0, MAX_DETAIL - 1).trimEnd()}…` : flat;
+};
 
 const db = new PrismaClient();
 const repo = new AgentRepository(db);
@@ -38,8 +44,8 @@ async function tick() {
     const brain = s.brain && s.brain !== "rules" ? paint("2;35", `  [${s.brain}]`) : s.brain === "rules" ? paint("2", "  [rules]") : "";
     const deal = DEAL[s.action];
     const action = deal ? paint(deal.colour, `${deal.icon} ${s.action}`) : paint("1", s.action);
-    console.log(`${paint("2", time)}  ${who} ${order} ${action}: ${s.detail}${brain}`);
-    if (s.action === "deal agreed") banner(`✅  DEAL AGREED · ${s.orderCode ?? ""} · ${s.detail}`);
+    console.log(`${paint("2", time)}  ${who} ${order} ${action}: ${short(s.detail)}${brain}`);
+    if (s.action === "deal agreed") banner(`✅  DEAL AGREED · ${s.orderCode ?? ""} · ${short(s.detail)}`);
   }
 }
 

@@ -45,6 +45,11 @@ describe("WhatsApp webhook (P28)", () => {
     expect(textMessages({})).toEqual([]);
   });
 
+  it("keeps WhatsApp's message id, so a webhook Meta sends again is stored once", () => {
+    const again = { entry: [{ changes: [{ value: { messages: [{ id: "wamid.HBgM", from: "919700000002", type: "text", text: { body: "need 30 dupattas" } }] } }] }] };
+    expect(textMessages(again)).toEqual([{ from: "+919700000002", text: "need 30 dupattas", providerId: "wamid.HBgM" }]);
+  });
+
   it("accepts only Meta's signature", () => {
     const body = Buffer.from(JSON.stringify(payload));
     const sig = "sha256=" + createHmac("sha256", "app-secret").update(body).digest("hex");

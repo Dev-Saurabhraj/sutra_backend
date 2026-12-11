@@ -786,3 +786,30 @@ model AgentStep {
   @@index([createdAt])
   @@index([producerId, createdAt])
 }
+
+/// AG1: a buyer's WhatsApp, stored before the webhook answers 200 (Meta never resends after a 200), so a crash or a
+/// restart loses nothing. threadId + checkpointId say which order graph it went to and the checkpoint it was applied
+/// on, so a replay after a crash never opens the order twice.
+model InboundMessage {
+  id           String    @id @default(cuid())
+  providerId   String?   @unique // WhatsApp's message id: Meta retries a webhook, the same message is kept once
+  fromPhone    String
+  text         String
+  status       String    @default("QUEUED") // QUEUED · DONE · FAILED
+  threadId     String?
+  checkpointId String? // the graph checkpoint the message was applied on; null for a new order
+  claimedBy    String? // the API instance handling it
+  leaseUntil   DateTime? // past this, another instance takes it over
+  receivedAt   DateTime  @default(now())
+  handledAt    DateTime?
+
+  @@index([status, receivedAt])
+}
+
+/// AG1: which API instance is running an order's agents right now, renewed while it works. A RUNNING thread whose
+/// lease has run out was cut off by a crash or a restart, and is picked up again.
+model AgentLease {
+  threadId   String   @id
+  instance   String
+  leaseUntil DateTime
+}

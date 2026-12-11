@@ -114,6 +114,8 @@ for (const o of kept) {
 // a clean agent log: journal, threads and LangGraph's checkpoints
 await db.agentStep.deleteMany({});
 await db.agentThread.deleteMany({});
+await db.agentLease.deleteMany({});
+await db.inboundMessage.deleteMany({}); // buyers' stored WhatsApps: every one belongs to a thread cleared above
 await db.$executeRawUnsafe(`DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.schemata WHERE schema_name = 'langgraph') THEN
     TRUNCATE langgraph.checkpoints, langgraph.checkpoint_writes, langgraph.checkpoint_blobs;

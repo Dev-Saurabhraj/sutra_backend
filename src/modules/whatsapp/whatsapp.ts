@@ -45,19 +45,24 @@ export function signatureValid(rawBody: Buffer, header: string | undefined, appS
 const YES = /^\s*(haan|ha|haa|han|yes|y|ok|okay|हाँ|हां|हा|ठीक)\s*[.!]*\s*$/i;
 const NO = /^\s*(nahi|nahin|no|n|cancel|नहीं|ना)\s*[.!]*\s*$/i;
 
-export type IncomingText = { from: string; text: string };
+/** providerId: WhatsApp's own message id ("wamid…"), so a webhook Meta sends again is recognised. */
+export type IncomingText = { from: string; text: string; providerId?: string };
 
-/** AG1: where a buyer's WhatsApp goes (the order agents). They answer in the background, on their own. */
+/**
+ * AG1: where a buyer's WhatsApp goes (the order agents). receive() resolves once the message is stored, so the
+ * webhook answers 200 only for messages that survive a restart; the agents answer in the background, on their own.
+ */
 export interface BuyerDesk {
-  receive(from: string, text: string): void;
+  receive(msg: IncomingText): Promise<void>;
 }
 
 /** Pulls text messages out of a WhatsApp Cloud API webhook payload. */
 export function textMessages(payload: unknown): IncomingText[] {
   const out: IncomingText[] = [];
-  const entries = (payload as { entry?: { changes?: { value?: { messages?: { from?: string; type?: string; text?: { body?: string } }[] } }[] }[] })?.entry ?? [];
+  const entries = (payload as { entry?: { changes?: { value?: { messages?: { id?: string; from?: string; type?: string; text?: { body?: string } }[] } }[] }[] })?.entry ?? [];
   for (const e of entries) for (const c of e.changes ?? []) for (const m of c.value?.messages ?? []) {
-    if (m.type === "text" && m.from && m.text?.body) out.push({ from: `+${m.from.replace(/^\+/, "")}`, text: m.text.body.slice(0, 500) });
+    if (m.type !== "text" || !m.from || !m.text?.body) continue;
+    out.push({ from: `+${m.from.replace(/^\+/, "")}`, text: m.text.body.slice(0, 500), ...(m.id ? { providerId: m.id.slice(0, 200) } : {}) });
   }
   return out;
 }
@@ -82,7 +87,7 @@ export class WhatsAppBot {
     const user = await this.repos.auth.findUserByPhone(msg.from);
     if (!user?.producerId && this.buyers) {
       // not a maker: a buyer writing to the business; the agents reply when they have worked it out
-      this.buyers.receive(msg.from, msg.text);
+      await this.buyers.receive(msg);
       return "";
     }
     const reply = await this.answer(msg);
