@@ -35,7 +35,7 @@ const leftovers = await db.order.findMany({
   where: { OR: [{ parentCode: { startsWith: "DEAL-" } }, { producerId: rohit.id, code: { in: threadCodes } }] },
   select: {
     id: true, code: true, status: true, parentCode: true, dispatchedAt: true,
-    producer: { select: { slug: true } }, invoices: { select: { kind: true } },
+    producerId: true, producer: { select: { slug: true, businessName: true } }, invoices: { select: { kind: true } },
   },
   orderBy: { code: "asc" },
 });
@@ -46,8 +46,32 @@ const started = RESET ? ["CONFIRMED", "IN_PRODUCTION"] : [];
 const removable = (o: Leftover) => !finalDoc(o) && !o.dispatchedAt && (isDeal(o)
   ? ["QUOTED", "CONFIRMED", "DECLINED", ...started].includes(o.status) // a CONFIRMED one would hold looms in the next plan
   : ["QUOTED", "DECLINED", ...started].includes(o.status)); // a WhatsApp buyer's order the agents left mid-way
-const gone = leftovers.filter(removable);
+const isMain = (o: Leftover) => o.parentCode === `DEAL-${o.code}`;
+// a deal whose main order stays (in production, shipped, invoiced) keeps its partner orders: its plan names them
+const held = new Map(leftovers.filter((o) => isMain(o) && !removable(o)).map((o) => [o.parentCode!, o]));
+const gone = leftovers.filter((o) => removable(o) && !(isDeal(o) && !isMain(o) && held.has(o.parentCode!)));
 const kept = leftovers.filter((o) => !gone.includes(o) && (isDeal(o) || started.length > 0));
+
+// partner asks nobody answered, for a deal already shipped or turned down (before the app withdrew them itself):
+// declined with the same note the app writes, so the partner's New tab stops asking for work nobody needs
+const stale = leftovers.filter((o) => isDeal(o) && !isMain(o) && o.status === "QUOTED" &&
+  ["DISPATCHED", "DELIVERED", "DECLINED"].includes(held.get(o.parentCode!)?.status ?? ""));
+for (const ask of stale) {
+  const main = held.get(ask.parentCode!)!;
+  const who = main.producer.businessName;
+  const sent = main.status !== "DECLINED";
+  const en = sent
+    ? `Withdrawn: ${who} has already sent order ${main.code} to the buyer, so this part is no longer needed.`
+    : `Withdrawn: ${who} turned down order ${main.code}, so this part is no longer needed.`;
+  const hi = sent
+    ? `वापस लिया: ${who} ने ऑर्डर ${main.code} ख़रीदार को भेज दिया, यह हिस्सा अब नहीं चाहिए।`
+    : `वापस लिया: ${who} ने ऑर्डर ${main.code} नहीं लिया, यह हिस्सा अब नहीं चाहिए।`;
+  await db.$transaction([
+    db.order.update({ where: { id: ask.id }, data: { status: "DECLINED" } }),
+    db.message.create({ data: { producerId: ask.producerId, orderId: ask.id, sender: "SUTRA", text: hi, textHi: hi, textEn: en } }),
+  ]);
+}
+if (stale.length) console.log(`✔ ${stale.length} open partner ask(s) withdrawn: ${stale.map((o) => `${o.code} (${o.producer.slug}, for ${o.parentCode!.slice(5)})`).join(", ")}`);
 
 // e2e buyers' order/payment alerts ("Neel Textiles paid for KH/…", "Advance ₹… paid for SUT-…"): by name or by route
 const e2eCodes = RESET
@@ -82,7 +106,8 @@ if (gone.length || RESET) {
   for (const o of gone) console.log(`  − ${o.code}  ${o.producer.slug.padEnd(10)} ${o.status.padEnd(13)} ${o.parentCode ?? "(agent thread)"}`);
 } else console.log("✔ Deal demo: nothing to remove  (add --reset-demo-orders to also clear agent orders in production)");
 for (const o of kept) {
-  const why = finalDoc(o) ? "invoiced" : o.dispatchedAt ? "dispatched" : "in production";
+  const main = isDeal(o) && !isMain(o) ? held.get(o.parentCode!) : undefined;
+  const why = finalDoc(o) ? "invoiced" : o.dispatchedAt ? "dispatched" : main ? `partner of ${main.code}, which stays` : "in production";
   console.log(`  ! kept ${o.code} (${o.producer.slug}, ${o.status}): ${why}`);
 }
 
