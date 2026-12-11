@@ -28,6 +28,7 @@ import { BillService } from "./modules/bills/bill.service.js";
 import { FallbackBillReader, type BillReader } from "./modules/bills/bill-reader.js";
 import { ClaudeBillReader } from "./modules/bills/claude-bill-reader.js";
 import { SampleBillReader } from "./modules/bills/sample-bills.js";
+import { TextBillReader } from "./modules/bills/bill-text-parser.js";
 import { GstService } from "./modules/gst/gst.service.js";
 import { GstRepository } from "./modules/gst/gst.repository.js";
 import { LocalFileStore, type FileStore } from "./core/file-store.js";
@@ -46,6 +47,8 @@ import { CloudWhatsAppSender, LogWhatsAppSender, WhatsAppBot, type WhatsAppSende
 import { PrivacyService } from "./modules/privacy/privacy.service.js";
 import { SchemeService } from "./modules/schemes/scheme.service.js";
 import { ScaleService } from "./modules/scale/scale.service.js";
+import { ExpenseService } from "./modules/expenses/expense.service.js";
+import { BriefService } from "./modules/brief/brief.service.js";
 
 export type Container = {
   env: Env;
@@ -76,6 +79,8 @@ export type Container = {
   privacy: PrivacyService;
   schemes: SchemeService;
   scale: ScaleService;
+  expenses: ExpenseService;
+  brief: BriefService;
   uploadsDir: string;
 };
 
@@ -93,7 +98,7 @@ export function buildContainer(env: Env, logger: Logger, clock: Clock = systemCl
   const devOtp = env.isDev && env.DEV_OTP ? env.DEV_OTP : null;
   const auth = new AuthService(repos.auth, tokens, new LogOtpSender(logger), clock, devOtp);
 
-  const stock = new StockService(repos, repos.producers, clock);
+  const stock = new StockService(repos, repos.producers, clock, uow);
   const invoices = new InvoiceService(repos.invoices, repos.producers, new InvoicePdfRenderer());
   const labour = new LabourService(repos, uow, clock);
   const prices = new PriceWatch(prisma);
@@ -104,9 +109,15 @@ export function buildContainer(env: Env, logger: Logger, clock: Clock = systemCl
   const gstRepo = new GstRepository(prisma);
   const gst = new GstService(gstRepo, repos, clock);
   const schemes = new SchemeService(repos, gstRepo, clock);
-  const home = new HomeService(repos, stock, labour, inventory, gst, clock);
+  const expenses = new ExpenseService(repos, clock);
+  const home = new HomeService(repos, stock, labour, inventory, gst, expenses, clock);
+  const brief = new BriefService(repos, stock, labour, expenses, clock);
   const billReader: BillReader = new FallbackBillReader(
-    env.aiEnabled ? [new ClaudeBillReader(env.ANTHROPIC_API_KEY, logger), new SampleBillReader(() => clock.now())] : [new SampleBillReader(() => clock.now())],
+    [
+      ...(env.aiEnabled ? [new ClaudeBillReader(env.ANTHROPIC_API_KEY, logger)] : []),
+      new TextBillReader(() => clock.now()), // the phone's own reading: works with the AI off, and if the AI call fails
+      new SampleBillReader(() => clock.now()),
+    ],
   );
   const files: FileStore = new LocalFileStore(uploadsDir);
   const bills = new BillService(repos, uow, billReader, files, clock, env.aiEnabled, prices);
@@ -128,5 +139,5 @@ export function buildContainer(env: Env, logger: Logger, clock: Clock = systemCl
 
   registerLowStockWatcher(bus, stock, repos.alerts);
 
-  return { env, logger, prisma, repos, uow, tokens, auth, stock, invoices, voice, khata, alerts, home, labour, inventory, onboarding, bills, gst, orders, catalog, capacity, market, prices, cluster, whatsapp, privacy, schemes, scale, uploadsDir };
+  return { env, logger, prisma, repos, uow, tokens, auth, stock, invoices, voice, khata, alerts, home, labour, inventory, onboarding, bills, gst, orders, catalog, capacity, market, prices, cluster, whatsapp, privacy, schemes, scale, expenses, brief, uploadsDir };
 }

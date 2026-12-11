@@ -72,6 +72,12 @@ export class ProducerRepository {
     return this.db.cluster.findUnique({ where: { id }, select: { id: true, slug: true, name: true, city: true, state: true } });
   }
 
+  /** Every business that finished onboarding (and was not deleted): who gets the morning summary. */
+  async onboardedIds(): Promise<string[]> {
+    const rows = await this.db.producer.findMany({ where: { onboardedAt: { not: null } }, select: { id: true } });
+    return rows.map((r) => r.id);
+  }
+
   async updateLanguage(producerId: string, language: string): Promise<void> {
     await this.db.producer.update({ where: { id: producerId }, data: { language } });
   }

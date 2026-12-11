@@ -28,16 +28,25 @@ export type MaterialHint = { id: string; name: string; unit: string };
 
 export type BillRead = { bill: Bill; parser: string };
 
-/** Strategy: turn a bill (photo or demo sample) into structured data. Returns null when it can't. Never throws. */
+export type ReadInput = {
+  image: BillImage | null;
+  /** Text the phone recognised in the photo, rows on separate lines (used when the AI is off or fails). */
+  text?: string | null;
+  sampleKey: string | null;
+  producerState: string;
+  ownGstin?: string | null;
+};
+
+/** Strategy: turn a bill (photo, its text, or a demo sample) into structured data. Returns null when it can't. Never throws. */
 export interface BillReader {
-  read(input: { image: BillImage | null; sampleKey: string | null; producerState: string }, materials: MaterialHint[]): Promise<BillRead | null>;
+  read(input: ReadInput, materials: MaterialHint[]): Promise<BillRead | null>;
 }
 
 /** Chain of responsibility: the first reader that understands the bill wins. */
 export class FallbackBillReader implements BillReader {
   constructor(private readonly chain: BillReader[]) {}
 
-  async read(input: Parameters<BillReader["read"]>[0], materials: MaterialHint[]): Promise<BillRead | null> {
+  async read(input: ReadInput, materials: MaterialHint[]): Promise<BillRead | null> {
     for (const reader of this.chain) {
       const r = await reader.read(input, materials);
       if (r) return r;

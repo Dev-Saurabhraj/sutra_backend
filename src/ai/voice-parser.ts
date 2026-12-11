@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const VOICE_ACTION_KINDS = ["PRODUCE", "SALE", "PURCHASE", "PAYMENT_RECEIVED", "PAYMENT_MADE", "WAGE_PAID"] as const;
+export const VOICE_ACTION_KINDS = ["PRODUCE", "SALE", "PURCHASE", "PAYMENT_RECEIVED", "PAYMENT_MADE", "WAGE_PAID", "EXPENSE"] as const;
 export type VoiceActionKind = (typeof VOICE_ACTION_KINDS)[number];
 
 export const VoiceActionSchema = z.object({
@@ -9,7 +9,7 @@ export const VoiceActionSchema = z.object({
   materialId: z.string().describe("for PURCHASE: id from the material list, else empty"),
   qty: z.number().describe("units or material quantity; 0 for payments"),
   amount: z.number().describe("rupees for payments; 0 otherwise"),
-  party: z.string().describe("buyer, supplier or city mentioned; for WAGE_PAID the worker's name exactly as in the worker list; empty if none"),
+  party: z.string().describe("buyer, supplier or city mentioned; for WAGE_PAID the worker's name exactly as in the worker list; for EXPENSE one of RENT, ELECTRICITY, TRANSPORT, REPAIR, PACKING, PHONE, INTEREST, OTHER; empty if none"),
 });
 export type VoiceAction = z.infer<typeof VoiceActionSchema>;
 

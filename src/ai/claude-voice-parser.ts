@@ -9,6 +9,7 @@ const SYSTEM =
   "You turn a small producer's spoken business note (Hindi, Hinglish or English) into bookkeeping actions. " +
   "'bani/banayi/taiyaar' means produced; 'bheji/bechi/di' to someone means sold; 'aaya/kharida' for material means purchased; " +
   "'paise mile' means payment received; 'paise diye' means payment made. " +
+  "Money spent on running the place (kiraya/rent, bijli/electricity, bhada/transport, marammat/repair, packing, phone recharge, byaj/interest) is EXPENSE with party set to that cost head. " +
   "If the product type is not named, use the most likely product from the list. " +
   "Only record what was actually said. Never invent quantities, parties or amounts.";
 

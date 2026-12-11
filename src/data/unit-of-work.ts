@@ -14,6 +14,7 @@ import { LabourRepository } from "../modules/labour/labour.repository.js";
 import { BillRepository } from "../modules/bills/bill.repository.js";
 import { CapacityRepository } from "../modules/capacity/capacity.repository.js";
 import { MarketRepository } from "../modules/market/market.repository.js";
+import { ExpenseRepository } from "../modules/expenses/expense.repository.js";
 
 /** Every repository, bound to one database client (the root client or a transaction). */
 export type Repositories = {
@@ -31,6 +32,7 @@ export type Repositories = {
   bills: BillRepository;
   capacity: CapacityRepository;
   market: MarketRepository;
+  expenses: ExpenseRepository;
 };
 
 export function createRepositories(db: DbClient): Repositories {
@@ -49,6 +51,7 @@ export function createRepositories(db: DbClient): Repositories {
     bills: new BillRepository(db),
     capacity: new CapacityRepository(db),
     market: new MarketRepository(db),
+    expenses: new ExpenseRepository(db),
   };
 }
 

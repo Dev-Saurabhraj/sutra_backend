@@ -33,35 +33,60 @@ export class BillService {
     return { aiEnabled: this.aiEnabled, samples: sampleList() };
   }
 
-  async scan(producerId: string, input: { image?: BillImage; sampleKey?: string }) {
+  /**
+   * Read a bill. A photo is read by the AI when it is on; otherwise (or if the AI fails) from the text the
+   * phone recognised in it. Demo samples are always readable.
+   */
+  async scan(producerId: string, input: { image?: BillImage; text?: string; sampleKey?: string }) {
     const producer = await this.producer(producerId);
-    if (!input.image && !input.sampleKey) throw AppError.badRequest("NO_PHOTO", "Take a photo of the bill");
-    if (input.image && !this.aiEnabled) {
-      throw new AppError(422, "AI_OFF", "Reading photos needs the AI to be switched on. Try a sample bill.", {
-        hi: "फ़ोटो पढ़ने के लिए AI चालू नहीं है। नमूना बिल आज़माएँ।",
+    if (!input.image && !input.text && !input.sampleKey) throw AppError.badRequest("NO_PHOTO", "Take a photo of the bill");
+    if (input.image && !this.aiEnabled && !input.text?.trim()) {
+      throw new AppError(422, "AI_OFF", "This device could not read the photo. Use the phone app, or try a sample bill.", {
+        hi: "यह डिवाइस फ़ोटो नहीं पढ़ सका। फ़ोन ऐप से फ़ोटो लें, या नमूना बिल आज़माएँ।",
       });
     }
     const materials = await this.repos.stock.materialBrief(producerId);
     const read = await this.reader.read(
-      { image: input.image ?? null, sampleKey: input.sampleKey ?? null, producerState: producer.state },
+      { image: input.image ?? null, text: input.text ?? null, sampleKey: input.sampleKey ?? null, producerState: producer.state, ownGstin: producer.gstin },
       materials.map((m) => ({ id: m.id, name: m.name, unit: m.unit })),
     );
     if (!read) {
-      throw new AppError(422, "NOT_READABLE", "Could not read this bill. Take a clearer photo in good light.", {
-        hi: "बिल पढ़ा नहीं गया। रोशनी में साफ़ फ़ोटो लें।",
+      throw new AppError(422, "NOT_READABLE", "Could not read this bill. Take a clearer photo in good light, with the whole bill in the frame.", {
+        hi: "बिल पढ़ा नहीं गया। रोशनी में, पूरा बिल फ़्रेम में रखकर साफ़ फ़ोटो लें।",
       });
     }
     const imagePath = input.image ? await this.files.save(`bills-${producerId}`, Buffer.from(input.image.base64, "base64"), input.image.mediaType.split("/")[1] ?? "jpg") : null;
     const scan = await this.repos.bills.create({
       producerId, imagePath, sampleKey: input.sampleKey ?? null, parsed: read.bill as unknown as Prisma.InputJsonValue, parser: read.parser,
     });
-    const supplier = await this.findSupplier(producerId, read.bill);
+    return this.draft(producerId, scan.id, read.parser, read.bill, materials);
+  }
+
+  /**
+   * The owner corrects what was read (a misread figure, a wrong GSTIN) before saving. Every check runs
+   * again on the corrected bill, so a fixed GSTIN or total is verified, not just trusted.
+   */
+  async revise(producerId: string, scanId: string, bill: Bill) {
+    const scan = await this.repos.bills.find(producerId, scanId);
+    if (!scan) throw AppError.notFound("Bill");
+    const materials = await this.repos.stock.materialBrief(producerId);
+    const owned = new Set(materials.map((m) => m.id));
+    if (bill.items.some((i) => i.materialId && !owned.has(i.materialId))) throw AppError.badRequest("BAD_MATERIAL", "A line points to a material you don't have");
+    const clean: Bill = { ...bill, supplierGstin: bill.supplierGstin.replace(/\s/g, "").toUpperCase(), items: bill.items.map((i) => ({ ...i, qty: round2(i.qty), rate: round2(i.rate) })) };
+    if (!(await this.repos.bills.revise(producerId, scanId, clean as unknown as Prisma.InputJsonValue))) {
+      throw AppError.conflict("ALREADY_SAVED", "This bill was already saved");
+    }
+    return this.draft(producerId, scanId, scan.parser, clean, materials);
+  }
+
+  private async draft(producerId: string, scanId: string, parser: string, bill: Bill, materials: Awaited<ReturnType<Repositories["stock"]["materialBrief"]>>) {
+    const supplier = await this.findSupplier(producerId, bill);
     return {
-      scanId: scan.id,
-      parser: read.parser,
-      bill: read.bill,
-      checks: checkBill(read.bill),
-      supplier: supplier ? { known: true, id: supplier.id, name: supplier.name } : { known: false, id: null, name: read.bill.supplierName },
+      scanId,
+      parser,
+      bill,
+      checks: checkBill(bill),
+      supplier: supplier ? { known: true, id: supplier.id, name: supplier.name } : { known: false, id: null, name: bill.supplierName },
       materials,
     };
   }

@@ -6,6 +6,7 @@ import type { InventoryService } from "../inventory/inventory.service.js";
 import type { LabourService } from "../labour/labour.service.js";
 import type { StockService } from "../stock/stock.service.js";
 import type { GstService } from "../gst/gst.service.js";
+import type { ExpenseService } from "../expenses/expense.service.js";
 
 /** The "Aaj" (today) screen: what needs attention, money in/out, the flow of goods, and the team — mostly numbers, little text. */
 export class HomeService {
@@ -15,6 +16,7 @@ export class HomeService {
     private readonly labour: LabourService,
     private readonly inventory: InventoryService,
     private readonly gst: GstService,
+    private readonly expenses: ExpenseService,
     private readonly clock: Clock,
   ) {}
 
@@ -23,7 +25,7 @@ export class HomeService {
     const producer = await this.repos.producers.findProfile(producerId);
     if (!producer) throw AppError.notFound("Producer");
 
-    const [alerts, health, sales, khata, openOrders, newRequests, flow, team, gst] = await Promise.all([
+    const [alerts, health, sales, khata, openOrders, newRequests, flow, team, gst, profit] = await Promise.all([
       this.repos.alerts.list(producerId, { unreadOnly: true, take: 6 }),
       this.stock.health(producerId),
       this.repos.invoices.salesSince(producerId, addDays(now, -30)),
@@ -33,6 +35,7 @@ export class HomeService {
       this.inventory.flow(producerId),
       this.labour.summary(producerId),
       this.gst.summary(producerId, {}),
+      this.expenses.profit(producerId),
     ]);
 
     const lowCount = health.filter((m) => m.status !== "OK").length;
@@ -81,6 +84,8 @@ export class HomeService {
         itc: "itc" in gst ? gst.itc.total : 0,
         issues: gst.issues.length,
       },
+      // K3: this month so far, so the owner sees profit, not just sales
+      profit: { month: profit.month.label, sales: profit.sales, profit: profit.profit, marginPct: profit.marginPct, change: profit.change.profit },
       materials: health.slice(0, 6),
     };
   }

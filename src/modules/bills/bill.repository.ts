@@ -12,6 +12,12 @@ export class BillRepository {
     return this.db.billScan.findFirst({ where: { id, producerId } });
   }
 
+  /** Replace what was read with the owner's corrections. False once the bill is saved. */
+  async revise(producerId: string, id: string, parsed: Prisma.InputJsonValue): Promise<boolean> {
+    const r = await this.db.billScan.updateMany({ where: { id, producerId, confirmedAt: null }, data: { parsed } });
+    return r.count === 1;
+  }
+
   /** Claim the scan for saving. False if it was already saved (double tap / retry). */
   async claim(producerId: string, id: string, at: Date): Promise<boolean> {
     const r = await this.db.billScan.updateMany({ where: { id, producerId, confirmedAt: null }, data: { confirmedAt: at } });

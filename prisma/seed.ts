@@ -54,7 +54,7 @@ async function reset() {
     process.exit(1);
   }
   const tables = [
-    "CaAccess", "ClusterJoin", "CapacityEvent", "WorkerPayment", "WorkEntry", "Worker", "VoiceEntry", "Message", "Alert", "LedgerEntry", "Invoice", "Order", "SupplierOrder", "PurchaseItem", "Purchase",
+    "Expense", "CaAccess", "ClusterJoin", "CapacityEvent", "WorkerPayment", "WorkEntry", "Worker", "VoiceEntry", "Message", "Alert", "LedgerEntry", "Invoice", "Order", "SupplierOrder", "PurchaseItem", "Purchase",
     "StockMovement", "RecipeItem", "Product", "Material", "RefreshToken", "OtpChallenge", "IdempotencyRecord", "User",
     "Buyer", "Supplier", "Producer", "Cluster", "Industry", "Counter",
   ];
@@ -497,6 +497,21 @@ async function main() {
     // Salim took a ₹5,000 advance (peshgi) for his daughter's school fees; it is recovered from wages.
     const salim = await db.worker.findFirstOrThrow({ where: { producerId, name: "Salim Ansari" } });
     await db.workerPayment.create({ data: { producerId, workerId: salim.id, kind: "ADVANCE", amount: 5000, mode: "CASH", note: "School fees", paidAt: daysAgo(20) } });
+
+    // Running costs for the last three months, so the profit screen has a real comparison.
+    const monthly = [
+      { kind: "RENT" as const, amount: 6000, note: "Karkhana kiraya", day: 2 },
+      { kind: "ELECTRICITY" as const, amount: 1850, note: "Bijli bill", day: 9 },
+      { kind: "TRANSPORT" as const, amount: 1200, note: "Jaipur parcel", day: 14 },
+      { kind: "PACKING" as const, amount: 640, note: "Dibbe aur polythene", day: 18 },
+    ];
+    for (let back = 2; back >= 0; back--) {
+      for (const [i, e] of monthly.entries()) {
+        const paidOn = istDate(daysAgo(back * 30 + 28 - e.day));
+        if (paidOn.getTime() > today.getTime()) continue;
+        await db.expense.create({ data: { producerId, kind: e.kind, amount: r2(e.amount * (1 + ((back + i) % 3) * 0.04)), note: e.note, paidOn, source: "SEED" } });
+      }
+    }
   }
 
   const counts = {

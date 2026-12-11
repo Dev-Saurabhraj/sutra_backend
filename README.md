@@ -99,7 +99,8 @@ Errors are always `{ "error": { "code", "message", "details"? } }`.
 | `POST /api/v1/labour/workers/:id/piece` · `/advance` · `/pay` | Piece work; advance; pay (advance recovery ≤ 50% of the period's wages) |
 | `GET /api/v1/labour/workers/:id/pay-preview` · `/history` · `/slip` | Split before paying; ledger; WhatsApp wage slip |
 | `GET /api/v1/bills/samples` | Whether photo reading is on (AI), and the demo sample bills |
-| `POST /api/v1/bills/scan` `{image:{base64,mediaType}}` or `{sampleKey}` | Read a bill → draft with GSTIN / arithmetic checks, supplier + material matching, tax credit (nothing saved yet; photo kept) |
+| `POST /api/v1/bills/scan` `{image:{base64,mediaType}, text?}` or `{sampleKey}` | Read a bill → draft with GSTIN / arithmetic checks, supplier + material matching, tax credit (nothing saved yet; photo kept). `text` = what the phone read in the photo (rows on lines, cells joined by ` \| `), parsed by rules when the AI is off or fails |
+| `PUT /api/v1/bills/:id/draft` `{supplierName, supplierGstin, billNo, billDate, items[], taxable, cgst, sgst, igst, total}` | The owner's corrections to what was read; every check runs again (409 once saved) |
 | `POST /api/v1/bills/:id/confirm` `{materialIds?}` | Save it: stock in, multi-line GST purchase with ITC, money to pay, GST alert if the GSTIN fails (second call → 409) |
 | `GET /api/v1/invoices/:id/pdf` | Tax invoice / bill of supply / proforma as an A4 PDF (Rule 46 fields, amount in words) |
 | `GET /api/v1/gst/periods` | Last 6 months and 4 financial-year quarters |
@@ -156,5 +157,6 @@ storage by adding another implementation in `container.ts`. Demo bill images liv
 
 Set `ANTHROPIC_API_KEY` to let Claude (`claude-opus-5-5`, structured output, low effort, server-side refusal fallback)
 read free-form voice notes and bill photos. Without it, or with `SUTRA_AI=off`, the rule-based Hindi/Hinglish parser
-is used for voice, and only the three sample bills can be "read" (photos are refused with a clear message).
+is used for voice, and bill photos are read from the text the phone app recognises on-device (`bill-text-parser.ts`);
+a photo sent without that text (e.g. from the web app) is refused with a clear message.
 Either way, nothing is saved until the user confirms the preview.

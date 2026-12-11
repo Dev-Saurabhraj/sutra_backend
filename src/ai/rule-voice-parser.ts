@@ -7,6 +7,18 @@ const SALE = /(bheji|bheje|bheja|bechi|beche|becha|भेजी|भेजे|भ
 const PAY_IN = /(paise mile|paisa mila|mile|मिले|मिला|received)/;
 const PAY_OUT = /(paise diye|diye|दिए|दिये|paid)/;
 
+/** Cost heads people name when they pay for running the place ("bijli ka 1200 diya"). */
+const EXPENSE_WORDS: [RegExp, string][] = [
+  [/(kiraya|kiraye|किराया|किराए|rent)/, "RENT"],
+  [/(bijli|बिजली|light bill|electricity)/, "ELECTRICITY"],
+  [/(bhada|bhaada|भाड़ा|भाडा|gaadi|गाड़ी|transport|freight|courier|parcel)/, "TRANSPORT"],
+  [/(marammat|मरम्मत|repair|mistri)/, "REPAIR"],
+  [/(packing|पैकिंग|dibbe|डिब्बे|polythene)/, "PACKING"],
+  [/(recharge|रिचार्ज|internet|phone bill)/, "PHONE"],
+  [/(byaj|byaaj|ब्याज|interest|kist|किस्त)/, "INTEREST"],
+];
+const expenseIn = (part: string) => EXPENSE_WORDS.find(([re]) => re.test(part))?.[1];
+
 const EN_CITIES = ["jaipur", "bengaluru", "bangalore", "mumbai", "delhi", "indore", "pune", "bhopal", "surat", "lucknow", "kolkata", "chennai", "hyderabad"];
 const HI_CITIES: Record<string, string> = {
   जयपुर: "Jaipur", बेंगलुरु: "Bengaluru", मुंबई: "Mumbai", दिल्ली: "Delhi", इंदौर: "Indore",
@@ -44,6 +56,11 @@ export function parseActions(transcript: string, ctx: VoiceContext): VoiceAction
     const party = cityIn(part);
     if (PAY_IN.test(part) && /(₹|rs|rupay|rupaye|रुपये|रुपए|paise|पैसे)/.test(part)) {
       actions.push({ kind: "PAYMENT_RECEIVED", productId: "", materialId: "", qty: 0, amount: qty, party });
+      continue;
+    }
+    const cost = PAY_OUT.test(part) || /(diya|दिया|bhara|भरा|kharcha|ख़र्च|खर्च)/.test(part) ? expenseIn(part) : undefined;
+    if (cost) {
+      actions.push({ kind: "EXPENSE", productId: "", materialId: "", qty: 0, amount: qty, party: cost });
       continue;
     }
     if (PAY_OUT.test(part)) {
@@ -115,6 +132,8 @@ function replyHi(actions: VoiceAction[], ctx: VoiceContext): string {
         return `₹${a.amount} दिए`;
       case "PURCHASE":
         return `${a.qty} माल आया`;
+      case "EXPENSE":
+        return `₹${a.amount} ख़र्च`;
       case "WAGE_PAID":
         return `${a.party} को ₹${a.amount} मज़दूरी दी`;
     }

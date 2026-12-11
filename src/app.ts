@@ -27,6 +27,7 @@ import { marketRouter } from "./modules/market/market.controller.js";
 import { clusterRouter } from "./modules/cluster/cluster.controller.js";
 import { caRouter, clusterJoinRouter, scaleRouter } from "./modules/scale/scale.controller.js";
 import { whatsappRouter } from "./modules/whatsapp/whatsapp.controller.js";
+import { expenseRouter } from "./modules/expenses/expense.controller.js";
 import { authenticate, producerIdOf, userIdOf } from "./core/http/authenticate.js";
 
 export function createApp(c: Container): Express {
@@ -91,6 +92,9 @@ export function createApp(c: Container): Express {
   secured.use("/cluster", clusterRouter(c.cluster));
   secured.use(scaleRouter(c.scale));
   secured.use("/ca", caRouter(c.scale, c.gst));
+  // K2/K3 running costs and profit; A1 the morning summary
+  secured.use(expenseRouter(c.expenses));
+  secured.get("/brief", async (req, res) => res.json(await c.brief.today(producerIdOf(req))));
   // C6: schemes the maker may qualify for
   secured.get("/schemes", async (req, res) => res.json(await c.schemes.forProducer(producerIdOf(req))));
   secured.get("/prices", async (req, res) => res.json(await c.prices.report(producerIdOf(req), new Date())));

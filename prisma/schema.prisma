@@ -308,6 +308,7 @@ model Producer {
   capacityEvents CapacityEvent[]
   caAccess       CaAccess[]
   clusterJoins   ClusterJoin[]
+  expenses       Expense[]
 }
 
 enum AdvanceStatus {
@@ -690,4 +691,34 @@ model BillScan {
   createdAt   DateTime  @default(now())
 
   @@index([producerId, createdAt])
+}
+
+// ------------------------------------------------------------------ running costs (K2)
+
+enum ExpenseKind {
+  RENT
+  ELECTRICITY
+  TRANSPORT
+  REPAIR
+  PACKING
+  PHONE
+  INTEREST
+  OTHER
+}
+
+/// Money spent on running the business that is neither material nor wages: rent, power, freight…
+/// Without these, the month's profit is a guess.
+model Expense {
+  id         String      @id @default(cuid())
+  producerId String
+  producer   Producer    @relation(fields: [producerId], references: [id])
+  kind       ExpenseKind
+  amount     Decimal     @db.Decimal(14, 2)
+  note       String?
+  paidOn     DateTime    @db.Date
+  mode       PaymentMode @default(CASH)
+  source     EntrySource @default(APP)
+  createdAt  DateTime    @default(now())
+
+  @@index([producerId, paidOn])
 }
