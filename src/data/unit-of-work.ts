@@ -10,6 +10,12 @@ import { LabourRepository } from "../modules/labour/labour.repository.js";
 import { OrderRepository } from "../modules/orders/order.repository.js";
 import { VoiceRepository } from "../modules/voice/voice.repository.js";
 import { CounterRepository } from "./counter.repository.js";
+import { PartnerRepository } from "../modules/inventory/partner.repository.js";
+import { BillRepository } from "../modules/bills/bill.repository.js";
+import { CapacityRepository } from "../modules/capacity/capacity.repository.js";
+import { MarketRepository } from "../modules/market/market.repository.js";
+import { ExpenseRepository } from "../modules/expenses/expense.repository.js";
+import { AliasRepository } from "../modules/aliases/alias.repository.js";
 
 /** Every repository, bound to one database client (the root client or a transaction). */
 export type Repositories = {
@@ -23,6 +29,12 @@ export type Repositories = {
   orders: OrderRepository;
   voice: VoiceRepository;
   counters: CounterRepository;
+  partners: PartnerRepository;
+  bills: BillRepository;
+  capacity: CapacityRepository;
+  market: MarketRepository;
+  expenses: ExpenseRepository;
+  aliases: AliasRepository;
 };
 
 export function createRepositories(db: DbClient): Repositories {
@@ -37,6 +49,12 @@ export function createRepositories(db: DbClient): Repositories {
     orders: new OrderRepository(db),
     voice: new VoiceRepository(db),
     counters: new CounterRepository(db),
+    partners: new PartnerRepository(db),
+    bills: new BillRepository(db),
+    capacity: new CapacityRepository(db),
+    market: new MarketRepository(db),
+    expenses: new ExpenseRepository(db),
+    aliases: new AliasRepository(db),
   };
 }
 

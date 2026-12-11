@@ -8,7 +8,8 @@ import { PrismaClient, type Buyer, type GstScheme, type Prisma } from "@prisma/c
 import { makeGstin } from "../src/shared/gst/gstin.js";
 import { splitTax, noTax } from "../src/shared/gst/tax.js";
 import { businessPrefix, financialYear, invoiceNumber } from "../src/shared/gst/financial-year.js";
-import { istDate } from "../src/modules/labour/wages.js";
+import { INDUSTRY_TEMPLATES } from "../src/modules/onboarding/industry-templates.js";
+import { dayRate, istDate } from "../src/modules/labour/wages.js";
 
 const db = new PrismaClient();
 
@@ -37,9 +38,23 @@ function nextInvoice(producerId: string, businessName: string, kind: "TAX" | "PR
   return { number: invoiceNumber(businessPrefix(businessName), kind, fy.short, seq), financialYear: fy.label };
 }
 
+/** Demo phone numbers: makers +91 98000 000NN, buyers +91 97000 000NN. Everything else is a real account. */
+const DEMO_PHONE = /^\+91(98|97|96|95)000000\d\d$/;
+
 async function reset() {
+  // Never wipe accounts people made themselves (their onboarding, stock, khata) by accident.
+  const users = await db.user.findMany({ select: { phone: true } });
+  const real = users.filter((u) => !DEMO_PHONE.test(u.phone)).length;
+  if (real > 0 && !process.argv.includes("--wipe-all")) {
+    console.error(
+      `Stopped: ${real} real account(s) exist and the demo seed would erase them.
+` +
+        "Your data is untouched. To erase everything anyway: npm run db:seed:wipe-all",
+    );
+    process.exit(1);
+  }
   const tables = [
-    "VoiceEntry", "Message", "Alert", "LedgerEntry", "Invoice", "Order", "SupplierOrder", "PurchaseItem", "Purchase",
+    "Alias", "Expense", "CaAccess", "ClusterJoin", "CapacityEvent", "WorkerPayment", "WorkEntry", "Worker", "VoiceEntry", "Message", "Alert", "LedgerEntry", "Invoice", "Order", "SupplierOrder", "PurchaseItem", "Purchase",
     "StockMovement", "RecipeItem", "Product", "Material", "RefreshToken", "OtpChallenge", "IdempotencyRecord", "User",
     "Buyer", "Supplier", "Producer", "Cluster", "Industry", "Counter",
   ];
@@ -62,14 +77,6 @@ const PALETTES = [
   "#4D7C0F,#ECFCCB", "#6D28D9,#EDE9FE", "#BE123C,#FFE4E6", "#155E75,#CFFAFE", "#92400E,#FDE68A",
 ];
 
-const INDUSTRIES = [
-  { key: "handloom", name: "Handloom", nameHi: "हथकरघा", machine: "loom", machineHi: "करघा", emoji: "🧵" },
-  { key: "brass", name: "Brass & Metal", nameHi: "पीतल", machine: "worker", machineHi: "कारीगर", emoji: "🪔" },
-  { key: "toys", name: "Wooden Toys", nameHi: "लकड़ी के खिलौने", machine: "lathe", machineHi: "खराद", emoji: "🪀" },
-  { key: "pottery", name: "Pottery", nameHi: "मिट्टी के बर्तन", machine: "kiln", machineHi: "भट्ठी", emoji: "🏺" },
-  { key: "food", name: "Food Processing", nameHi: "खाद्य प्रसंस्करण", machine: "line", machineHi: "लाइन", emoji: "🫙" },
-  { key: "machining", name: "Machine Shop", nameHi: "मशीन शॉप", machine: "machine", machineHi: "मशीन", emoji: "⚙️" },
-];
 
 const HANDLOOM_MATS: MatDef[] = [
   { key: "silk", name: "Mulberry silk yarn", nameHi: "रेशम धागा", unit: "kg", hsn: "5004", gst: 5, cost: 5600, supplier: "silk" },
@@ -80,11 +87,11 @@ const HANDLOOM_PRODS: ProdDef[] = [
   { key: "sc-saree", name: "Chanderi Silk-Cotton Saree", nameHi: "चंदेरी सिल्क-कॉटन साड़ी", category: "Silk-Cotton Saree", price: 3200, mrp: 6000, hsn: "5007", gst: 5, upmw: 1.5, share: 0.5,
     recipe: { silk: 0.25, cotton: 0.3, zari: 0.05 },
     story: "Woven on a traditional pit loom, this featherlight silk-cotton saree carries the sheer, glass-like texture Chanderi is famous for. Each motif is hand-inserted with a separate needle, so no two pieces are exactly alike." },
-  { key: "silk-saree", name: "Pure Silk Chanderi Saree, Zari Border", nameHi: "शुद्ध रेशम चंदेरी साड़ी, ज़री बॉर्डर", category: "Pure Silk Saree", price: 5400, mrp: 9500, hsn: "5007", gst: 5, upmw: 0.8, share: 0.2,
-    recipe: { silk: 0.55, zari: 0.12 },
+  { key: "silk-saree", name: "Pure Silk Chanderi Saree, Zari Border", nameHi: "शुद्ध रेशम चंदेरी साड़ी, ज़री बॉर्डर", category: "Pure Silk Saree", price: 6200, mrp: 10500, hsn: "5007", gst: 5, upmw: 0.8, share: 0.2,
+    recipe: { silk: 0.55, zari: 0.08 },
     story: "A pure mulberry-silk Chanderi with a rich zari border and pallu. It takes close to a week of continuous weaving on one loom, and is finished and checked by hand before dispatch." },
   { key: "dupatta", name: "Chanderi Dupatta", nameHi: "चंदेरी दुपट्टा", category: "Dupatta", price: 850, mrp: 1600, hsn: "5007", gst: 5, upmw: 4, share: 0.15,
-    recipe: { silk: 0.1, cotton: 0.12, zari: 0.02 },
+    recipe: { silk: 0.06, cotton: 0.12, zari: 0.02 },
     story: "A light, translucent dupatta with scattered hand-woven butis. Pairs with any kurta and is a steady seller for boutiques all year round." },
   { key: "suit", name: "Chanderi Suit Fabric Set (3 pc)", nameHi: "चंदेरी सूट सेट (3 पीस)", category: "Suit Set", price: 1600, mrp: 2800, hsn: "5007", gst: 5, upmw: 2.5, share: 0.15,
     recipe: { silk: 0.15, cotton: 0.35, zari: 0.03 },
@@ -143,7 +150,9 @@ const HERO_PRODUCT_STOCK: Record<string, number> = { "sc-saree": 24, "silk-saree
 
 async function main() {
   await reset();
-  await db.industry.createMany({ data: INDUSTRIES });
+  await db.industry.createMany({
+    data: INDUSTRY_TEMPLATES.map(({ materials, products, labour, ...row }) => ({ ...row, template: { materials, products, labour } })),
+  });
 
   const sup = {
     silk: await db.supplier.create({ data: { name: "Shree Krishna Silk Traders", city: "Surat", state: "Gujarat", phone: "+91 98251 44120", gstin: makeGstin("Gujarat", "AAKFS2286D"), leadTimeDays: 7 } }),
@@ -179,7 +188,7 @@ async function main() {
     const phone = `+9198000000${String(phoneNo).padStart(2, "0")}`;
     const producer = await db.producer.create({
       data: {
-        slug: m.slug, clusterId, industryKey, name: m.name, businessName: m.biz, city, state, phone,
+        slug: m.slug, clusterId, industryKey, onboardedAt: daysAgo(80), name: m.name, businessName: m.biz, city, state, phone,
         gstin: scheme === "UNREGISTERED" ? null : makeGstin(state, pan(m.name.split(" ").slice(-1)[0] ?? "X")),
         gstScheme: scheme, machines: m.machines, story: m.story, avatarColor: m.color, onTimeRate: m.onTime ?? between(0.86, 0.95),
         joinedAt: daysAgo(m.slug === "rohit" ? 75 : int(30, 70)), agentCutPct: agentCut,
@@ -201,11 +210,53 @@ async function main() {
   }
 
   await rohitExtras();
+  await marketExtras();
   await rohitLabour();
 
   await db.counter.createMany({
     data: [{ key: "order", value: orderNo }, ...[...counters.entries()].map(([key, value]) => ({ key, value }))],
   });
+
+  /** Phase 5: buyer logins, quality marks on the trust profile, and Rohit's capacity calendar. */
+  async function marketExtras() {
+    // The Chanderi cooperative's secretary sees the cluster dashboard
+    const chanderiCluster = await db.cluster.findUniqueOrThrow({ where: { slug: "chanderi" } });
+    await db.user.create({ data: { phone: "+919600000001", role: "CLUSTER_ADMIN", clusterId: chanderiCluster.id, language: "hi" } });
+    // An exporter's unpaid tax invoice: something Rohit could get paid early on through TReDS
+    {
+      const r = await db.producer.findUniqueOrThrow({ where: { slug: "rohit" } });
+      const inv = await db.invoice.findFirst({ where: { producerId: r.id, kind: "TAX", buyerName: { startsWith: "Hastkala" } }, orderBy: { issuedAt: "desc" } });
+      if (inv) {
+        await db.ledgerEntry.create({ data: { producerId: r.id, party: inv.buyerName, direction: "RECEIVE", amount: inv.total, note: `Invoice ${inv.number}`, invoiceNo: inv.number, dueDate: daysAhead(38) } });
+      }
+    }
+    // A chartered accountant three makers gave read-only GST access to
+    const ca = await db.user.create({ data: { phone: "+919500000001", role: "CA", displayName: "CA Meera Joshi", language: "en" } });
+    for (const slug of ["rohit", "abdul", "kamla"]) {
+      const p = await db.producer.findUniqueOrThrow({ where: { slug } });
+      await db.caAccess.create({ data: { producerId: p.id, caUserId: ca.id } });
+    }
+    // Kaveri Boutique (Bengaluru) and Neel Textiles (Jaipur) can log in as buyers
+    for (const biz of ["Kaveri Boutique", "Neel Textiles"]) {
+      const b = buyerBy(biz);
+      await db.user.create({ data: { phone: b.phone, role: "BUYER", buyerId: b.id, language: "en" } });
+    }
+    const marks: Record<string, string[]> = {
+      rohit: ["HANDLOOM_MARK", "GI_CHANDERI"], abdul: ["HANDLOOM_MARK", "GI_CHANDERI", "SILK_MARK"], mohan: ["GI_CHANDERI"],
+      rukhsana: ["GI_CHANDERI"], gopal: ["HANDLOOM_MARK"], salim: ["GI_MORADABAD_METAL"], rajesh: ["GI_MORADABAD_METAL"],
+    };
+    for (const [slug, m] of Object.entries(marks)) await db.producer.update({ where: { slug }, data: { marks: m } });
+
+    const rohit = await db.producer.findUniqueOrThrow({ where: { slug: "rohit" } });
+    const day = (d: number) => new Date(new Date(NOW + d * DAY).toISOString().slice(0, 10));
+    await db.capacityEvent.createMany({
+      data: [
+        { producerId: rohit.id, kind: "REPAIR", startsOn: day(2), endsOn: day(3), machinesOff: 1, note: "Loom 4: new reed" },
+        { producerId: rohit.id, kind: "WEDDING", startsOn: day(7), endsOn: day(12), machinesOff: 3, note: "Wedding in the mohalla: 3 weavers away" },
+        { producerId: rohit.id, kind: "FESTIVAL", startsOn: day(30), endsOn: day(31), machinesOff: 12, note: "Festival: all looms closed" },
+      ],
+    });
+  }
 
   async function buildProducer(
     producer: { id: string; businessName: string; state: string; machines: number; joinedAt: Date; agentCutPct: number; gstScheme: GstScheme },
@@ -392,19 +443,43 @@ async function main() {
       },
     });
 
+    // A big inquiry the looms can only partly meet: shows the honest "this much by then, all by later" answer.
+    const scSaree = rohit.products.find((p) => p.slug === "rohit-sc-saree")!;
+    const kaveri = buyerBy("Kaveri Boutique");
+    const bulk = await db.order.create({
+      data: {
+        code: nextOrderCode(), producerId: rohit.id, productId: scSaree.id, buyerId: kaveri.id, channel: "MARKETPLACE", status: "QUOTED",
+        qty: 200, rate: Math.round(Number(scSaree.price) * 0.92), wantedBy: daysAhead(21), createdAt: daysAgo(0.3),
+      },
+    });
+    await db.message.create({
+      data: {
+        producerId: rohit.id, orderId: bulk.id, sender: "BUYER",
+        text: "We are opening two new stores. Can you supply 200 silk-cotton sarees in 3 weeks? We can pay 8% below your list price for this volume.",
+        textEn: "We are opening two new stores. Can you supply 200 silk-cotton sarees in 3 weeks? We can pay 8% below your list price for this volume.",
+        textHi: "हम दो नए स्टोर खोल रहे हैं। क्या आप 3 हफ़्ते में 200 सिल्क-कॉटन साड़ियाँ दे सकते हैं? इतनी मात्रा के लिए हम आपकी लिस्ट कीमत से 8% कम देंगे।",
+        createdAt: daysAgo(0.3),
+      },
+    });
+
     await db.ledgerEntry.createMany({
       data: [
         { producerId: rohit.id, party: "Neel Textiles, Jaipur", direction: "RECEIVE", amount: 35700, note: "Advance balance for 40 dupattas", dueDate: daysAhead(10), createdAt: daysAgo(4) },
         { producerId: rohit.id, party: "Kaveri Boutique, Bengaluru", direction: "RECEIVE", amount: 21840, note: "Invoice balance (Oct order)", dueDate: daysAgo(3), createdAt: daysAgo(38) },
         { producerId: rohit.id, party: "Mahalaxmi Zari Works", direction: "PAY", amount: 18400, note: "Zari, last bill", dueDate: daysAhead(6) },
-        { producerId: rohit.id, party: "Weavers' wages (week)", direction: "PAY", amount: 26400, note: "12 looms, weekly wages", dueDate: daysAhead(2) },
+
+
         { producerId: rohit.id, party: "Saanjh Studio, Mumbai", direction: "RECEIVE", amount: 16800, note: "Paid via UPI", dueDate: daysAgo(12), settled: true, settledAt: daysAgo(10) },
       ],
     });
 
+    await rohitTeam(rohit.id, silkSaree.id, rohit.products.find((p) => p.slug === "rohit-sc-saree")!.id, dupatta.id);
+
     await db.alert.createMany({
       data: [
-        { producerId: rohit.id, kind: "ORDER", title: "New inquiry from Tanaa Bana Store, Indore", titleHi: "टाना बाना स्टोर, इंदौर से नई पूछताछ",
+        { producerId: rohit.id, kind: "ORDER", title: "Kaveri Boutique wants 200 silk-cotton sarees", titleHi: "कावेरी बुटीक को 200 सिल्क-कॉटन साड़ियाँ चाहिए",
+          body: "Needed in 3 weeks, at 8% below list price.", bodyHi: "3 हफ़्ते में चाहिए, लिस्ट कीमत से 8% कम पर।", route: `/order/${bulk.code}`, createdAt: daysAgo(0.3) },
+        { producerId: rohit.id, kind: "ORDER", route: `/order/${inquiry.code}`, title: "New inquiry from Tanaa Bana Store, Indore", titleHi: "टाना बाना स्टोर, इंदौर से नई पूछताछ",
           body: "15 pure silk sarees with red zari border, needed in 20 days.", bodyHi: "लाल ज़री बॉर्डर वाली 15 शुद्ध रेशम साड़ियाँ, 20 दिन में चाहिए।", createdAt: daysAgo(1) },
         { producerId: rohit.id, kind: "LOW_STOCK", title: "Zari (metallic thread) is running low", titleHi: "ज़री कम हो रही है",
           body: `Only ${Number(zari.stock)} kg left. At your usage it will finish in about a week.`, bodyHi: `सिर्फ़ ${Number(zari.stock)} किलो बची है। लगभग एक हफ़्ते में ख़त्म हो जाएगी।`, route: "/stock", createdAt: daysAgo(0.2) },
@@ -414,11 +489,73 @@ async function main() {
     });
   }
 
+  /** Rohit's karigars: three weeks of attendance and piece work, wages paid each Saturday, one advance being recovered. */
+  async function rohitTeam(producerId: string, silkId: string, sareeId: string, dupattaId: string) {
+    const team = [
+      { name: "Salim Ansari", phone: "+919811000001", skill: "बुनकर", wageType: "PIECE" as const, rate: 700, productId: sareeId, perWeek: 3 },
+      { name: "Raju Koli", phone: "+919811000002", skill: "बुनकर", wageType: "PIECE" as const, rate: 1400, productId: silkId, perWeek: 1 },
+      { name: "Meena Bai", phone: "+919811000003", skill: "बुनकर", wageType: "PIECE" as const, rate: 120, productId: dupattaId, perWeek: 9 },
+      { name: "Shanno Bi", phone: "+919811000004", skill: "नरी भरना", wageType: "DAILY" as const, rate: 350, productId: null, perWeek: 0 },
+      { name: "Imran Khan", phone: "+919811000005", skill: "ताना", wageType: "DAILY" as const, rate: 400, productId: null, perWeek: 0 },
+      { name: "Babulal Vishwakarma", phone: "+919811000006", skill: "करघा मिस्त्री", wageType: "MONTHLY" as const, rate: 9100, productId: null, perWeek: 0 },
+    ];
+    const today = istDate(new Date(NOW));
+    const dow = (today.getUTCDay() + 6) % 7; // Monday = 0
+    const thisMonday = today.getTime() - dow * DAY;
+    for (const [i, t] of team.entries()) {
+      const { perWeek, ...data } = t;
+      const w = await db.worker.create({ data: { ...data, producerId, payCycle: t.wageType === "MONTHLY" ? "MONTHLY" : "WEEKLY", joinedAt: daysAgo(200) } });
+      for (let week = 2; week >= 0; week--) {
+        const monday = thisMonday - week * 7 * DAY;
+        const lastDay = week === 0 ? dow : 5;
+        let earned = 0;
+        for (let d = 0; d <= lastDay; d++) {
+          const date = new Date(monday + d * DAY);
+          const units = (i + d + week) % 7 === 3 ? 0.5 : 1;
+          const rate = t.wageType === "PIECE" ? 0 : dayRate(t.wageType, t.rate);
+          await db.workEntry.create({ data: { producerId, workerId: w.id, kind: "ATTENDANCE", date, units, rate, amount: r2(rate * units), source: "SEED" } });
+          earned += rate * units;
+        }
+        if (t.wageType === "PIECE") {
+          const pieces = Math.max(1, Math.round(perWeek * (week === 0 ? (lastDay + 1) / 6 : 1)));
+          await db.workEntry.create({ data: { producerId, workerId: w.id, kind: "PIECE", date: new Date(monday + lastDay * DAY), units: pieces, rate: t.rate, amount: pieces * t.rate, productId: t.productId, source: "SEED" } });
+          earned += pieces * t.rate;
+        }
+        // previous weeks were paid on Saturday; the monthly mechanic is paid by the 7th
+        if (week > 0 && t.wageType !== "MONTHLY" && !(i === 1 && week === 1)) {
+          const paidAt = new Date(monday + 5 * DAY + 11 * 3_600_000);
+          // Salim's advance is being recovered: last week, half his wages went against it (the legal maximum).
+          const recovery = i === 0 && week === 1 ? r2(earned / 2) : 0;
+          if (recovery > 0) await db.workerPayment.create({ data: { producerId, workerId: w.id, kind: "RECOVERY", amount: recovery, mode: "CASH", note: "Advance adjusted from wages", paidAt } });
+          await db.workerPayment.create({ data: { producerId, workerId: w.id, kind: "WAGE", amount: r2(earned - recovery), mode: i % 2 ? "UPI" : "CASH", paidAt } });
+        }
+      }
+    }
+    // Salim took a ₹5,000 advance (peshgi) for his daughter's school fees; it is recovered from wages.
+    const salim = await db.worker.findFirstOrThrow({ where: { producerId, name: "Salim Ansari" } });
+    await db.workerPayment.create({ data: { producerId, workerId: salim.id, kind: "ADVANCE", amount: 5000, mode: "CASH", note: "School fees", paidAt: daysAgo(20) } });
+
+    // Running costs for the last three months, so the profit screen has a real comparison.
+    const monthly = [
+      { kind: "RENT" as const, amount: 6000, note: "Karkhana kiraya", day: 2 },
+      { kind: "ELECTRICITY" as const, amount: 1850, note: "Bijli bill", day: 9 },
+      { kind: "TRANSPORT" as const, amount: 1200, note: "Jaipur parcel", day: 14 },
+      { kind: "PACKING" as const, amount: 640, note: "Dibbe aur polythene", day: 18 },
+    ];
+    for (let back = 2; back >= 0; back--) {
+      for (const [i, e] of monthly.entries()) {
+        const paidOn = istDate(daysAgo(back * 30 + 28 - e.day));
+        if (paidOn.getTime() > today.getTime()) continue;
+        await db.expense.create({ data: { producerId, kind: e.kind, amount: r2(e.amount * (1 + ((back + i) % 3) * 0.04)), note: e.note, paidOn, source: "SEED" } });
+      }
+    }
+  }
+
   const counts = {
     producers: await db.producer.count(), users: await db.user.count(), products: await db.product.count(),
     orders: await db.order.count(), invoices: await db.invoice.count(), movements: await db.stockMovement.count(),
   };
-  console.log("Seeded", counts, "\nDemo login: +919800000001 (Rohit) with the DEV_OTP from .env");
+  console.log("Seeded", counts, "\nDemo login: +919800000001 (Rohit, maker), +919700000001 (Kaveri Boutique, buyer) or +919600000001 (Chanderi cluster admin) with the DEV_OTP from .env");
 }
 
 main()

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const VOICE_ACTION_KINDS = ["PRODUCE", "SALE", "PURCHASE", "PAYMENT_RECEIVED", "PAYMENT_MADE"] as const;
+export const VOICE_ACTION_KINDS = ["PRODUCE", "SALE", "PURCHASE", "PAYMENT_RECEIVED", "PAYMENT_MADE", "WAGE_PAID", "EXPENSE"] as const;
 export type VoiceActionKind = (typeof VOICE_ACTION_KINDS)[number];
 
 export const VoiceActionSchema = z.object({
@@ -9,9 +9,29 @@ export const VoiceActionSchema = z.object({
   materialId: z.string().describe("for PURCHASE: id from the material list, else empty"),
   qty: z.number().describe("units or material quantity; 0 for payments"),
   amount: z.number().describe("rupees for payments; 0 otherwise"),
-  party: z.string().describe("buyer, supplier or city mentioned; empty if none"),
+  party: z.string().describe("buyer, supplier or city mentioned; for WAGE_PAID the worker's name exactly as in the worker list; for EXPENSE one of RENT, ELECTRICITY, TRANSPORT, REPAIR, PACKING, PHONE, INTEREST, OTHER; empty if none"),
+  guessed: z
+    .boolean()
+    .describe("for PRODUCE/SALE/PURCHASE: true when the speaker did not clearly name the item and you picked the likeliest one (the owner will be asked); false when it was named, earlier in the same note, or is a learned name; false for money actions"),
+  itemWords: z.string().describe("for PRODUCE/SALE/PURCHASE: the words the speaker used for the item, exactly as said (e.g. 'lal wali', 'saree'); empty if none"),
 });
 export type VoiceAction = z.infer<typeof VoiceActionSchema>;
+
+/** Drafts saved before `guessed` / `itemWords` existed still read back. */
+export const StoredVoiceActionSchema = VoiceActionSchema.extend({
+  guessed: z.boolean().default(false),
+  itemWords: z.string().default(""),
+});
+
+/** Actions whose item (product or material) the owner can pick. */
+export const ITEM_FIELD: Partial<Record<VoiceActionKind, "productId" | "materialId">> = {
+  PRODUCE: "productId",
+  SALE: "productId",
+  PURCHASE: "materialId",
+};
+
+/** A name this business taught Sutra: "lal wali" means this product (AL1). */
+export type LearnedName = { kind: "PRODUCT" | "MATERIAL"; phrase: string; heard: string; targetId: string };
 
 export const VoiceParseSchema = z.object({
   actions: z.array(VoiceActionSchema),
@@ -21,6 +41,10 @@ export const VoiceParseSchema = z.object({
 export type VoiceContext = {
   products: { id: string; name: string; nameHi: string }[];
   materials: { id: string; name: string; nameHi: string; unit: string }[];
+  /** Karigars, so "Salim ko 2000 diye" is a wage payment, not a supplier payment. */
+  workers?: { id: string; name: string }[];
+  /** Names the owner taught by correcting earlier notes. They win over any guess. */
+  learned?: LearnedName[];
 };
 
 export type VoiceParse = z.infer<typeof VoiceParseSchema> & {

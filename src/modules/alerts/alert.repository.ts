@@ -23,6 +23,11 @@ export class AlertRepository {
     return (await this.db.alert.count({ where: { producerId, kind, title, read: false } })) > 0;
   }
 
+  /** Read or not: was this exact alert ever raised? (one morning summary per day) */
+  async exists(producerId: string, kind: AlertKind, title: string): Promise<boolean> {
+    return (await this.db.alert.count({ where: { producerId, kind, title } })) > 0;
+  }
+
   async markRead(producerId: string, id?: string, kind?: AlertKind): Promise<number> {
     const r = await this.db.alert.updateMany({
       where: { producerId, read: false, ...(id ? { id } : {}), ...(kind ? { kind } : {}) },

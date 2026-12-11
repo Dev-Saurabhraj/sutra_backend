@@ -18,6 +18,18 @@ enum UserRole {
   PRODUCER
   BUYER
   CLUSTER_ADMIN
+  CA // chartered accountant: read-only GST view of the makers who granted access
+}
+
+enum GrantStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum JoinStatus {
+  PENDING
+  APPROVED
+  DECLINED
 }
 
 enum GstScheme {
@@ -73,6 +85,7 @@ enum AlertKind {
   LOW_STOCK
   PAYMENT
   GST
+  PRICE
   INFO
 }
 
@@ -132,11 +145,45 @@ model User {
   producer       Producer?      @relation(fields: [producerId], references: [id])
   buyerId        String?        @unique
   buyer          Buyer?         @relation(fields: [buyerId], references: [id])
+  /// Cluster admins (cooperative / FPO secretary) see every maker of their cluster
+  clusterId      String?
+  cluster        Cluster?       @relation(fields: [clusterId], references: [id])
   language       String         @default("hi")
   consentVersion String? // DPDP notice version the user accepted
   consentAt      DateTime?
   createdAt      DateTime       @default(now())
   refreshTokens  RefreshToken[]
+  /// For a CA: display name; makers see who has access.
+  displayName    String?
+  caClients      CaAccess[]
+}
+
+/// A maker lets a CA see their GST (DPDP: explicit, revocable, read-only).
+model CaAccess {
+  id         String      @id @default(cuid())
+  producerId String
+  producer   Producer    @relation(fields: [producerId], references: [id])
+  caUserId   String
+  ca         User        @relation(fields: [caUserId], references: [id])
+  status     GrantStatus @default(ACTIVE)
+  createdAt  DateTime    @default(now())
+  revokedAt  DateTime?
+
+  @@unique([producerId, caUserId])
+}
+
+/// A maker asks to join a cluster; its admin approves (multi-cluster).
+model ClusterJoin {
+  id         String     @id @default(cuid())
+  producerId String
+  producer   Producer   @relation(fields: [producerId], references: [id])
+  clusterId  String
+  cluster    Cluster    @relation(fields: [clusterId], references: [id])
+  status     JoinStatus @default(PENDING)
+  createdAt  DateTime   @default(now())
+  decidedAt  DateTime?
+
+  @@index([clusterId, status])
 }
 
 model OtpChallenge {
@@ -207,6 +254,8 @@ model Cluster {
   industryKey String
   industry    Industry   @relation(fields: [industryKey], references: [key])
   producers   Producer[]
+  admins      User[]
+  joins       ClusterJoin[]
 }
 
 model Producer {
@@ -235,6 +284,8 @@ model Producer {
   onTimeRate   Float     @default(0.9)
   ordersDone   Int       @default(0)
   agentCutPct  Float     @default(25)
+  /// Quality marks the maker holds, e.g. HANDLOOM_MARK, GI_CHANDERI, CRAFTMARK (shown on the trust profile)
+  marks        String[]  @default([])
 
   user           User?
   materials      Material[]
@@ -253,6 +304,43 @@ model Producer {
   workers        Worker[]
   workEntries    WorkEntry[]
   workerPayments WorkerPayment[]
+  billScans      BillScan[]
+  aliases        Alias[]
+  capacityEvents CapacityEvent[]
+  caAccess       CaAccess[]
+  clusterJoins   ClusterJoin[]
+  expenses       Expense[]
+}
+
+enum AdvanceStatus {
+  REQUESTED // maker asked
+  CLAIMED // buyer says paid (with UTR)
+  PAID // maker confirmed it arrived
+}
+
+enum CapacityKind {
+  HOLIDAY
+  FESTIVAL
+  WEDDING
+  POWER_CUT
+  ABSENCE
+  REPAIR
+  OTHER
+}
+
+/// A stretch of days when fewer machines run. Quotes count it, so promises stay honest (P24).
+model CapacityEvent {
+  id          String       @id @default(cuid())
+  producerId  String
+  producer    Producer     @relation(fields: [producerId], references: [id])
+  kind        CapacityKind
+  startsOn    DateTime     @db.Date
+  endsOn      DateTime     @db.Date
+  machinesOff Int
+  note        String?
+  createdAt   DateTime     @default(now())
+
+  @@index([producerId, endsOn])
 }
 
 model Supplier {
@@ -428,6 +516,18 @@ model Order {
   createdAt           DateTime     @default(now())
   updatedAt           DateTime     @updatedAt
   deliveredAt         DateTime?
+  // proof of dispatch: what the buyer can check
+  dispatchedAt        DateTime?
+  transporter         String?
+  lrNumber            String? // lorry receipt / docket number
+  dispatchPhoto       String? // stored photo of the packed goods or LR
+  vehicleNo           String? // for the e-way bill (Part B)
+  // B8: an advance paid straight to the maker's UPI before production (Sutra never holds the money)
+  advanceAmount       Decimal?     @db.Decimal(14, 2)
+  advanceStatus       AdvanceStatus?
+  advanceRef          String? // UPI transaction reference (UTR) the buyer gave
+  advanceRequestedAt  DateTime?
+  advancePaidAt       DateTime?
   invoices            Invoice[]
   messages            Message[]
 
@@ -515,6 +615,8 @@ model VoiceEntry {
   producer    Producer    @relation(fields: [producerId], references: [id])
   transcript  String
   parsed      Json
+  /// What was understood before the owner corrected it (kept to measure and improve understanding)
+  firstParsed Json?
   parser      String // "ai:<model>" | "rules"
   confirmedAt DateTime?
   createdAt   DateTime    @default(now())
@@ -577,4 +679,76 @@ model WorkerPayment {
   paidAt     DateTime          @default(now())
 
   @@index([workerId, paidAt])
+}
+/// A photographed supplier bill: what was read (draft), from which photo, and the purchase it became once confirmed.
+model BillScan {
+  id          String    @id @default(cuid())
+  producerId  String
+  producer    Producer  @relation(fields: [producerId], references: [id])
+  imagePath   String? // stored photo (RULES B2: keep the original next to the record)
+  sampleKey   String? // demo sample bill
+  parsed      Json
+  parser      String // "ai:<model>" | "sample"
+  confirmedAt DateTime?
+  purchaseId  String?
+  createdAt   DateTime  @default(now())
+
+  @@index([producerId, createdAt])
+}
+
+enum AliasKind {
+  PRODUCT
+  MATERIAL
+}
+
+/// AL1: a name the owner taught Sutra by correcting it once. "lal wali" (said in a voice note) is this product;
+/// "Zari 2ply golden" (printed on Mahalaxmi's bills) is this material. Used before any guessing.
+model Alias {
+  id         String    @id @default(cuid())
+  producerId String
+  producer   Producer  @relation(fields: [producerId], references: [id])
+  kind       AliasKind
+  /// "" for words spoken in voice notes; a supplier id for item names printed on that supplier's bills
+  scope      String    @default("")
+  /// matching key (sound-alike, script-free): see shared/text/phrase.ts
+  phrase     String
+  /// as said or printed, for showing and for the AI prompt
+  heard      String
+  targetId   String
+  uses       Int       @default(1)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([producerId, kind, scope, phrase])
+  @@index([producerId, kind])
+}
+
+// ------------------------------------------------------------------ running costs (K2)
+
+enum ExpenseKind {
+  RENT
+  ELECTRICITY
+  TRANSPORT
+  REPAIR
+  PACKING
+  PHONE
+  INTEREST
+  OTHER
+}
+
+/// Money spent on running the business that is neither material nor wages: rent, power, freight…
+/// Without these, the month's profit is a guess.
+model Expense {
+  id         String      @id @default(cuid())
+  producerId String
+  producer   Producer    @relation(fields: [producerId], references: [id])
+  kind       ExpenseKind
+  amount     Decimal     @db.Decimal(14, 2)
+  note       String?
+  paidOn     DateTime    @db.Date
+  mode       PaymentMode @default(CASH)
+  source     EntrySource @default(APP)
+  createdAt  DateTime    @default(now())
+
+  @@index([producerId, paidOn])
 }
