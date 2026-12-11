@@ -81,7 +81,11 @@ export class OrderService {
     const producer = await this.producer(producerId);
     const order = await this.order(producerId, code);
     const to = this.transition(order, accept ? "accept" : "decline");
-    const plan = accept ? await this.canDeliver(producer, order) : null;
+    // AG2: a deal the agents agreed with cluster help already carries its promise; own looms alone would understate it
+    const dealPromise = order.parentCode?.startsWith("DEAL-") && order.fullDate
+      ? { qtyByWanted: order.promisedQtyByWanted ?? order.qty, fullDate: order.fullDate }
+      : null;
+    const plan = accept ? (dealPromise ?? (await this.canDeliver(producer, order))) : null;
     await this.uow.run(async (repos) => {
       await repos.orders.update(order.id, {
         status: to,

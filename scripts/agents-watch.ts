@@ -4,6 +4,17 @@ import { AgentRepository } from "../src/agents/agent.repository.js";
 
 const COLOURS: Record<string, string> = { ORCHESTRATOR: "35", SALES: "36", PRODUCTION: "33", INVENTORY: "32", FINANCE: "34" };
 const ICONS: Record<string, string> = { ORCHESTRATOR: "🧠", SALES: "💬", PRODUCTION: "🏭", INVENTORY: "📦", FINANCE: "💰" };
+// AG2 deal desk: the haggle should read from the back of the room
+const DEAL: Record<string, { icon: string; colour: string }> = {
+  "asked cluster": { icon: "🧵", colour: "1;33" },
+  "shared work": { icon: "🧵", colour: "1;33" },
+  "priced options": { icon: "🏷 ", colour: "1;34" },
+  "offered deal": { icon: "🤝", colour: "1;96" },
+  "read reply": { icon: "📩", colour: "1;36" },
+  "countered": { icon: "↔ ", colour: "1;93" },
+  "deal agreed": { icon: "✅", colour: "1;92" },
+  "walked away": { icon: "🚪", colour: "1;91" },
+};
 const paint = (code: string, text: string) => `\x1b[${code}m${text}\x1b[0m`;
 
 const db = new PrismaClient();
@@ -12,6 +23,12 @@ let after = process.argv.includes("--all") ? new Date(0) : new Date();
 
 console.log(paint("1", "\n  Sutra agents · live\n") + paint("2", "  Orchestrator · Sales · Production · Inventory · Finance  (Ctrl+C to stop)\n"));
 
+function banner(text: string) {
+  const width = Math.max(40, (process.stdout.columns ?? 100) - 2);
+  const line = `  ${text}`.slice(0, width - 2);
+  console.log(paint("1;30;102", line.padEnd(width - 2)));
+}
+
 async function tick() {
   for (const s of await repo.stepsAfter(after)) {
     after = s.createdAt;
@@ -19,7 +36,10 @@ async function tick() {
     const who = paint(`1;${COLOURS[s.agent] ?? "37"}`, `${ICONS[s.agent] ?? "•"} ${s.agent.padEnd(12)}`);
     const order = paint("2", (s.orderCode ?? "").padEnd(9));
     const brain = s.brain && s.brain !== "rules" ? paint("2;35", `  [${s.brain}]`) : s.brain === "rules" ? paint("2", "  [rules]") : "";
-    console.log(`${paint("2", time)}  ${who} ${order} ${paint("1", s.action)}: ${s.detail}${brain}`);
+    const deal = DEAL[s.action];
+    const action = deal ? paint(deal.colour, `${deal.icon} ${s.action}`) : paint("1", s.action);
+    console.log(`${paint("2", time)}  ${who} ${order} ${action}: ${s.detail}${brain}`);
+    if (s.action === "deal agreed") banner(`✅  DEAL AGREED · ${s.orderCode ?? ""} · ${s.detail}`);
   }
 }
 

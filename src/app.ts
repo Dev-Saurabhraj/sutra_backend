@@ -53,7 +53,7 @@ export function createApp(c: Container): Express {
 
   app.get("/health", async (_req, res) => {
     await c.prisma.$queryRaw`SELECT 1`;
-    res.json({ ok: true, ai: c.env.aiEnabled ? "claude+rules" : "rules" });
+    res.json({ ok: true, ai: c.aiMode });
   });
 
   // Catalog photos are public (buyers browse without logging in); nothing else under uploads/ is.

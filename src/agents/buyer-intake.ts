@@ -2,12 +2,12 @@
 // Pure functions (RULES A1.2): the rules path works with no model at all, and checks whatever a model answered.
 import { z } from "zod";
 import { firstNumber, isNumberWord } from "../shared/text/number-words.js";
-import { containsPhrase, phraseKey, soundKey, soundsAlike, wordsOf } from "../shared/text/phrase.js";
+import { asciiDigits, containsPhrase, phraseKey, soundKey, soundsAlike, wordsOf } from "../shared/text/phrase.js";
 import { addDays, DAY_MS } from "../shared/time.js";
 import type { BrainTask } from "./brain.js";
 import type { CatalogItem } from "./agent.repository.js";
 
-export type OrderAsk = { productId: string; qty: number; wantedBy: string };
+export type OrderAsk = { productId: string; qty: number; wantedBy: string; targetRate: number | null };
 
 export const DEFAULT_LEAD_DAYS = 21;
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -93,16 +93,73 @@ export function matchProduct(text: string, catalog: CatalogItem[]): CatalogItem 
   return found.length === 1 ? found[0]! : null;
 }
 
-/** Quantity: the first number once dates and phone or UPI numbers are taken out. */
-export function askedQty(text: string): number {
-  const cleaned = text
+const MONTH_RE = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*";
+const blank = (m: string) => " ".repeat(m.length);
+
+/** Lower case, ASCII digits, and phones/UTRs, dates and "20 days" blanked out (same length, so positions hold). */
+function maskNoise(text: string): string {
+  return asciiDigits(text)
     .toLowerCase()
-    .replace(/\d{10,}/g, " ")
-    .replace(/(\d{1,2})(st|nd|rd|th)?\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*/g, " ")
-    .replace(/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s*\d{1,2}\b/g, " ")
-    .replace(/\b\d{1,2}[/-]\d{1,2}([/-]\d{2,4})?\b/g, " ")
-    .replace(/(\d{1,3})\s*(days?|din|दिन|weeks?|hafte|hafta)/g, " ")
-    .replace(/(₹|rs\.?|inr|@)\s*[\d,]+/g, " ");
+    .replace(/\d{10,}/g, blank)
+    .replace(new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s*${MONTH_RE}`, "g"), blank)
+    .replace(new RegExp(`\\b${MONTH_RE}\\s*\\d{1,2}\\b`, "g"), blank)
+    .replace(/\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b/g, blank)
+    .replace(/\b\d{1,3}\s*(?:days?|din|दिन|weeks?|hafte|hafta|हफ़्ते|हफ्ते)/g, blank);
+}
+
+/** Words before a number that make it a price: "₹", "rs", "@", "at", "rate", "best price", "दाम". */
+const PRICE_BEFORE = /(?:₹|\brs\.?|\binr|@|\bat|\brate|\bprice|\bbhav|\bbhaav|\bdaam|\bkeemat|\bmrp|रु\.?|दाम|भाव|कीमत|रेट)\s*(?:[:=-]\s*)?(?:of\s+|is\s+)?(?:₹|rs\.?|inr|रु\.?)?\s*$/;
+/** Words after a number that make it a price: "/-", "/pc", "per piece", "each", "rs", "rupees". */
+const PRICE_AFTER =
+  /^\s*(?:\/-|\/\s*(?:pc|pcs|piece|pce|pp|unit|saree|sari|nos?)\b|per\s*(?:piece|pc|pcs|pce|unit|saree|sari|nos?)\b|a\s+piece\b|apiece\b|each\b|rs\b|rs\.|rupees?\b|rupaye\b|rupay\b|rupaiye\b|₹|रुपये|रुपए|रुपया|रु|प्रति)/;
+/** A number followed (within two plain words) by a counting word is a quantity: "500 pcs", "500 cotton sarees". */
+const QTY_AFTER =
+  /^\s*(?:(?!per\b|for\b|a\b|each\b|at\b)[a-z\u0900-\u097f-]+\s+){0,2}(?:(?:pcs|pieces?|pc|nos|units?|sarees?|saris?|dupatt[a-z]*|suits?|sets?|meters?|metres?|mtrs?)(?![a-z])|पीस|साड़ि|साड़ी|साडी|दुपट्ट)/;
+
+/** One number written in digits in a message: its value, whether it is marked as a price, and whether it counts pieces. */
+export type NumberMention = { value: number; marked: boolean; qty: boolean; start: number; end: number };
+
+/** Every digit number in the text that is not part of a phone, UTR or date, with its price / quantity marks. */
+export function numberMentions(text: string): { masked: string; mentions: NumberMention[] } {
+  const masked = maskNoise(text);
+  const mentions: NumberMention[] = [];
+  for (const m of masked.matchAll(/\d{1,3}(?:,\d{2,3})+(?!\d)|\d+/g)) {
+    const start = m.index;
+    const end = start + m[0].length;
+    const before = masked.slice(Math.max(0, start - 30), start);
+    const after = masked.slice(end, end + 40);
+    mentions.push({
+      value: Number(m[0].replace(/,/g, "")),
+      marked: PRICE_BEFORE.test(before) || PRICE_AFTER.test(after),
+      qty: !PRICE_AFTER.test(after) && QTY_AFTER.test(after),
+      start,
+      end,
+    });
+  }
+  return { masked, mentions };
+}
+
+export const MIN_RATE = 100;
+export const MAX_RATE = 1_000_000;
+const inRateRange = (n: number) => n >= MIN_RATE && n <= MAX_RATE;
+
+/** The per-piece price the buyer named ("best price 2800", "@2800", "₹2,800", "2800 per piece", "2800/-"); null if none. */
+export function askedRate(text: string): number | null {
+  const hit = numberMentions(text).mentions.find((m) => m.marked && !m.qty && inRateRange(m.value));
+  return hit ? hit.value : null;
+}
+
+/** Whether the number is written in the text as digits ("2,950" counts for 2950). Guards a model's numbers. */
+export function mentionsNumber(text: string, n: number): boolean {
+  if (!Number.isInteger(n) || n < 0) return false;
+  return new RegExp(`(?<!\\d)${n}(?!\\d)`).test(asciiDigits(text).replace(/(\d),(?=\d)/g, "$1"));
+}
+
+/** Quantity: the first number once dates, phone or UPI numbers and prices are taken out. */
+export function askedQty(text: string): number {
+  const { masked, mentions } = numberMentions(text);
+  let cleaned = masked;
+  for (const m of mentions) if (m.marked && !m.qty) cleaned = cleaned.slice(0, m.start) + blank(cleaned.slice(m.start, m.end)) + cleaned.slice(m.end);
   return Math.round(firstNumber(cleaned.replace(/(\d),(\d)/g, "$1$2")));
 }
 
@@ -111,7 +168,7 @@ export function readOrderRules(text: string, catalog: CatalogItem[], now: Date):
   const product = matchProduct(text, catalog);
   const qty = askedQty(text);
   if (!product || qty <= 0) return null;
-  return { productId: product.id, qty, wantedBy: wantedDate(text, now).toISOString().slice(0, 10) };
+  return { productId: product.id, qty, wantedBy: wantedDate(text, now).toISOString().slice(0, 10), targetRate: askedRate(text) };
 }
 
 export const OrderAskSchema = z.object({
@@ -119,6 +176,7 @@ export const OrderAskSchema = z.object({
   productId: z.string().nullable(),
   qty: z.number().int().nullable(),
   wantedBy: z.string().nullable().describe("YYYY-MM-DD, or null if the buyer named no date"),
+  targetRate: z.number().nullable().describe("price per piece in rupees the buyer asked for, or null"),
 });
 export type OrderAskAnswer = z.infer<typeof OrderAskSchema>;
 
@@ -128,8 +186,9 @@ export function orderAskTask(text: string, catalog: CatalogItem[], now: Date): B
     schema: OrderAskSchema,
     system:
       "You are the sales desk of an Indian manufacturer. Read a buyer's WhatsApp message (English, Hindi or Hinglish) " +
-      "and say whether it asks for goods, which product from the list it means, how many pieces, and by which date. " +
-      "Use only product ids from the list. Never invent a quantity or a date: use null when it is not said.",
+      "and say whether it asks for goods, which product from the list it means, how many pieces, by which date, " +
+      "and the price per piece in rupees the buyer asked for (targetRate, e.g. \"best price 2800\" → 2800; never the quantity). " +
+      "Use only product ids from the list. Never invent a quantity, a date or a price: use null when it is not said.",
     prompt: `Today is ${now.toISOString().slice(0, 10)}.\nProducts:\n${list}\n\nBuyer's message: "${text}"`,
   };
 }
@@ -141,6 +200,7 @@ export function mergeAsk(ai: OrderAskAnswer | null, text: string, catalog: Catal
   const productId = catalog.some((c) => c.id === ai.productId) ? ai.productId! : rules?.productId;
   const qty = ai.qty && ai.qty > 0 ? ai.qty : rules?.qty;
   const date = ai.wantedBy && !Number.isNaN(Date.parse(ai.wantedBy)) && Date.parse(ai.wantedBy) > now.getTime() - DAY_MS ? ai.wantedBy.slice(0, 10) : rules?.wantedBy;
+  const targetRate = ai.targetRate != null && mentionsNumber(text, ai.targetRate) ? ai.targetRate : (rules?.targetRate ?? askedRate(text));
   if (!productId || !qty) return null;
-  return { productId, qty, wantedBy: date ?? wantedDate(text, now).toISOString().slice(0, 10) };
+  return { productId, qty, wantedBy: date ?? wantedDate(text, now).toISOString().slice(0, 10), targetRate };
 }

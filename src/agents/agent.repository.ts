@@ -3,7 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 export type AgentName = "ORCHESTRATOR" | "SALES" | "PRODUCTION" | "INVENTORY" | "FINANCE";
 export type ThreadStatus = "RUNNING" | "WAITING" | "DONE" | "FAILED";
 
-export type ThreadRow = { id: string; producerId: string; buyerId: string | null; buyerPhone: string | null; orderCode: string | null; status: string; waitingFor: string | null };
+export type ThreadRow = { id: string; producerId: string; buyerId: string | null; buyerPhone: string | null; orderCode: string | null; status: string; waitingFor: string | null; updatedAt?: Date };
 export type StepRow = { id: string; threadId: string; agent: string; action: string; detail: string; brain: string | null; createdAt: Date; orderCode: string | null };
 export type CatalogItem = { id: string; name: string; nameHi: string; category: string; price: number; stock: number };
 

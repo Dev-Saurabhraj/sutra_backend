@@ -9,10 +9,12 @@ import type { WhatsAppSender } from "../modules/whatsapp/whatsapp.js";
 import type { AgentBrain } from "./brain.js";
 import type { AgentName, AgentRepository } from "./agent.repository.js";
 import type { OrderAsk } from "./buyer-intake.js";
+import type { DealOption, Negotiation, OptionKey, PartnerCapacity } from "./deal-desk.js";
+import type { ClusterService } from "../modules/cluster/cluster.service.js";
 import type { AgentJournal } from "./journal.js";
 
 /** Where an order's agents are in its life. Each one is something the graph waits for. */
-export type Stage = "INTAKE" | "OWNER_DECISION" | "ADVANCE" | "PRODUCTION" | "DISPATCH" | "PAYMENT" | "CLOSED";
+export type Stage = "INTAKE" | "NEGOTIATION" | "OWNER_DECISION" | "ADVANCE" | "PRODUCTION" | "DISPATCH" | "PAYMENT" | "CLOSED";
 
 /** What wakes a waiting order: the owner in the app, the buyer on WhatsApp, or the factory floor. */
 export type AgentEvent =
@@ -43,6 +45,12 @@ export const OrderState = Annotation.Root({
   production: last<ProductionView | null>(() => null),
   materials: last<MaterialLine[]>(() => []),
   finance: last<FinanceView | null>(() => null),
+  // AG2 deal desk: cluster capacity, the options put to the buyer, the haggling, and what was agreed
+  partners: last<PartnerCapacity[]>(() => []),
+  restDate: last<string | null>(() => null),
+  options: last<DealOption[]>(() => []),
+  deal: last<Negotiation | null>(() => null),
+  chosen: last<OptionKey | null>(() => null),
   stage: last<Stage>(() => "INTAKE"),
   event: last<AgentEvent | null>(() => null),
   done: last<boolean>(() => false),
@@ -60,6 +68,8 @@ export type AgentDeps = {
   orders: OrderService;
   quotes: QuoteService;
   stock: StockService;
+  /** AG2: the cluster's other makers, for capacity the unit doesn't have. */
+  cluster: Pick<ClusterService, "split">;
   whatsapp: WhatsAppSender;
   clock: Clock;
 };

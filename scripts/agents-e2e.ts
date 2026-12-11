@@ -11,7 +11,10 @@ const db = new PrismaClient();
 let token = "";
 let passed = 0;
 
-const ok = (msg: string) => console.log(`  \x1b[32m✔\x1b[0m ${msg}`) || passed++;
+const ok = (msg: string) => {
+  console.log(`  \x1b[32m✔\x1b[0m ${msg}`);
+  passed++;
+};
 const fail = (msg: string): never => {
   console.log(`  \x1b[31m✘ ${msg}\x1b[0m`);
   throw new Error(msg);
@@ -47,7 +50,7 @@ async function waitFor(threadId: () => Promise<string | null>, want: { stage?: s
 
 async function main() {
   console.log(`\n  Sutra agents · end-to-end check against ${API}\n`);
-  const health = await fetch(`${API}/health`).then((r) => r.json()).catch(() => fail(`API not reachable at ${API}: run npm run dev`));
+  const health = await fetch(`${API}/health`).then((r) => r.json() as Promise<{ ai?: string }>).catch(() => fail(`API not reachable at ${API}: run npm run dev`));
   ok(`API up (AI: ${health.ai})`);
 
   await call("POST", "/auth/otp/request", { phone: OWNER });
@@ -56,6 +59,8 @@ async function main() {
   if (!token) fail("owner login failed");
   ok("owner logged in (Rohit)");
 
+  // this buyer is only for this check: an earlier run left half-way would swallow the new order as a reply
+  await db.agentThread.updateMany({ where: { buyerPhone: BUYER, status: { in: ["WAITING", "RUNNING"] } }, data: { status: "DONE", waitingFor: null } });
   let t0 = new Date();
   await whatsapp(MESSAGE);
   let threadId: string | null = null;
@@ -63,7 +68,14 @@ async function main() {
     threadId ??= (await db.agentThread.findFirst({ where: { buyerPhone: BUYER, createdAt: { gt: t0 } }, orderBy: { createdAt: "desc" } }))?.id ?? null;
     return threadId;
   };
-  const t = await waitFor(thread, { stage: "OWNER_DECISION" }, t0, "buyer order → plan");
+  let t = await waitFor(thread, { stage: "OWNER_DECISION", action: "offered deal" }, t0, "buyer order → plan");
+  if (t.waitingFor !== "OWNER_DECISION") {
+    // AG2: the looms are booked, so the deal desk offered options first; the buyer takes option 1
+    const t1 = new Date();
+    await whatsapp("ok, option 1");
+    t = await waitFor(thread, { stage: "OWNER_DECISION" }, t1, "deal → plan");
+    ok("looms booked → deal desk offered options; buyer took option 1 → deal agreed");
+  }
   const code = t.orderCode!;
   const steps = await db.agentStep.findMany({ where: { threadId: t.id }, select: { agent: true } });
   const agents = new Set(steps.map((s) => s.agent));

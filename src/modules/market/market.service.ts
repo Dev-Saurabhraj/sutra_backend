@@ -129,6 +129,41 @@ export class MarketService {
     return { ...created, total: round2(created.orders.reduce((a, o) => a + o.proforma.total, 0)) };
   }
 
+  /**
+   * AG2 deal desk: the buyer and the agents agreed a new price (and maybe a later date) on a quoted request.
+   * The order takes the new rate and date, and a revised proforma is issued; the first one stays on record.
+   */
+  async revise(
+    producerId: string,
+    code: string,
+    change: { rate: number; wantedBy?: Date; promisedQtyByWanted?: number; fullDate?: Date; parentCode?: string },
+  ) {
+    const order = await this.repos.orders.byCode(producerId, code);
+    if (!order) throw AppError.notFound("Order");
+    if (order.status !== "QUOTED") throw AppError.conflict("WRONG_STAGE", "Only a request that is not yet accepted can be re-priced");
+    if (!(change.rate > 0)) throw AppError.badRequest("BAD_RATE", "Rate must be above zero");
+    const [listing, seller] = await Promise.all([this.listing(order.product.id), this.repos.producers.findProfile(producerId)]);
+    const buyer = order.buyer;
+    if (!seller) throw AppError.notFound("Maker");
+    const now = this.clock.now();
+    return this.uow.run(async (repos) => {
+      await repos.orders.update(order.id, {
+        rate: change.rate,
+        ...(change.wantedBy ? { wantedBy: change.wantedBy } : {}),
+        ...(change.promisedQtyByWanted !== undefined ? { promisedQtyByWanted: change.promisedQtyByWanted } : {}),
+        ...(change.fullDate ? { fullDate: change.fullDate } : {}),
+        ...(change.parentCode ? { parentCode: change.parentCode } : {}),
+      });
+      const proforma = await this.invoices.issueProforma(repos, {
+        producer: { id: seller.id, businessName: seller.businessName, state: seller.state, gstScheme: seller.gstScheme },
+        buyer: buyer ? { name: `${buyer.business}, ${buyer.city}`, gstin: buyer.gstin, state: buyer.state } : { name: `Customer, ${seller.city}`, gstin: null, state: seller.state },
+        item: { name: listing.name, hsn: listing.hsn, gstRate: listing.gstRate },
+        qty: order.qty, rate: change.rate, orderId: order.id, at: now,
+      });
+      return { number: proforma.number, total: proforma.total };
+    });
+  }
+
   // ------------------------------------------------------------------ tracking (B6)
 
   async orders(buyerId: string) {

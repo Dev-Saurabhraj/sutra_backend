@@ -32,7 +32,10 @@ import { TextBillReader } from "./modules/bills/bill-text-parser.js";
 import { GstService } from "./modules/gst/gst.service.js";
 import { GstRepository } from "./modules/gst/gst.repository.js";
 import { LocalFileStore, type FileStore } from "./core/file-store.js";
-import { ClaudeTranslator, NoTranslator, type Translator } from "./ai/translator.js";
+import { ClaudeTranslator, FallbackTranslator, NoTranslator, type Translator } from "./ai/translator.js";
+import { gatewayFromEnv } from "./ai/keyhopper-gateway.js";
+import { GroqVoiceParser } from "./ai/groq-voice-parser.js";
+import { GroqTranslator } from "./ai/groq-translator.js";
 import { ClaudeStoryWriter, TemplateStoryWriter, type StoryWriter } from "./ai/story-writer.js";
 import { OrderService } from "./modules/orders/order.service.js";
 import { CatalogService } from "./modules/catalog/catalog.service.js";
@@ -89,6 +92,8 @@ export type Container = {
   expenses: ExpenseService;
   brief: BriefService;
   agents: AgentRunner | null;
+  /** Who reads voice notes and translates: "claude+groq+rules", "groq+rules", "claude+rules" or "rules". */
+  aiMode: string;
   uploadsDir: string;
 };
 
@@ -98,9 +103,14 @@ export function buildContainer(env: Env, logger: Logger, clock: Clock = systemCl
   const uow = new PrismaUnitOfWork(prisma);
   const bus = new EventBus(logger);
 
-  const voiceParser: VoiceParser = new FallbackVoiceParser(
-    env.aiEnabled ? [new ClaudeVoiceParser(env.ANTHROPIC_API_KEY, logger), new RuleVoiceParser()] : [new RuleVoiceParser()],
-  );
+  // Free-tier keys (GROQ_API_KEYS, …) through keyhopper: used after Claude, before the rules. SUTRA_AI=off turns both off.
+  const freeAi = env.SUTRA_AI === "off" ? null : gatewayFromEnv(process.env);
+  const aiMode = [env.aiEnabled ? "claude" : null, freeAi ? "groq" : null, "rules"].filter(Boolean).join("+");
+  const voiceParser: VoiceParser = new FallbackVoiceParser([
+    ...(env.aiEnabled ? [new ClaudeVoiceParser(env.ANTHROPIC_API_KEY, logger)] : []),
+    ...(freeAi ? [new GroqVoiceParser(freeAi, logger)] : []),
+    new RuleVoiceParser(),
+  ]);
 
   const tokens = new TokenService(env.JWT_ACCESS_SECRET, env.JWT_REFRESH_SECRET);
   const devOtp = env.isDev && env.DEV_OTP ? env.DEV_OTP : null;
@@ -129,7 +139,11 @@ export function buildContainer(env: Env, logger: Logger, clock: Clock = systemCl
   );
   const files: FileStore = new LocalFileStore(uploadsDir);
   const bills = new BillService(repos, uow, billReader, files, clock, env.aiEnabled, prices);
-  const translator: Translator = env.aiEnabled ? new ClaudeTranslator(env.ANTHROPIC_API_KEY, logger) : new NoTranslator();
+  const translators: Translator[] = [
+    ...(env.aiEnabled ? [new ClaudeTranslator(env.ANTHROPIC_API_KEY, logger)] : []),
+    ...(freeAi ? [new GroqTranslator(freeAi, logger)] : []),
+  ];
+  const translator: Translator = translators.length ? new FallbackTranslator(translators) : new NoTranslator();
   const storyWriter: StoryWriter = env.aiEnabled ? new ClaudeStoryWriter(env.ANTHROPIC_API_KEY, logger) : new TemplateStoryWriter();
   const quotes = new QuoteService(repos, clock);
   const orders = new OrderService(repos, uow, inventory, translator, quotes, files, clock, bus);
@@ -145,7 +159,7 @@ export function buildContainer(env: Env, logger: Logger, clock: Clock = systemCl
   const agentRepo = new AgentRepository(prisma);
   const agents = env.SUTRA_AGENTS === "on"
     ? new AgentRunner(
-        { repo: agentRepo, journal: new AgentJournal(agentRepo, logger), brain: agentBrain, repos, market, orders, quotes, stock, whatsapp: waSender, clock },
+        { repo: agentRepo, journal: new AgentJournal(agentRepo, logger), brain: agentBrain, repos, market, orders, quotes, stock, cluster, whatsapp: waSender, clock },
         () => postgresCheckpointer(env.DATABASE_URL),
         env.AGENT_BUSINESS_PHONE,
         logger,
@@ -160,5 +174,5 @@ export function buildContainer(env: Env, logger: Logger, clock: Clock = systemCl
 
   registerLowStockWatcher(bus, stock, repos.alerts);
 
-  return { env, logger, prisma, repos, uow, tokens, auth, stock, invoices, voice, khata, alerts, home, labour, inventory, onboarding, bills, gst, orders, catalog, capacity, market, prices, cluster, whatsapp, privacy, schemes, scale, expenses, brief, agents, uploadsDir };
+  return { env, logger, prisma, repos, uow, tokens, auth, stock, invoices, voice, khata, alerts, home, labour, inventory, onboarding, bills, gst, orders, catalog, capacity, market, prices, cluster, whatsapp, privacy, schemes, scale, expenses, brief, agents, uploadsDir, aiMode };
 }

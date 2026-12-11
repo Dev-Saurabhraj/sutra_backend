@@ -18,7 +18,8 @@
         "agents:watch": "tsx --env-file-if-exists=.env scripts/agents-watch.ts",
         "buyer": "tsx --env-file-if-exists=.env scripts/buyer-says.ts",
         "demo:prep": "tsx --env-file-if-exists=.env scripts/demo-prep.ts",
-        "agents:e2e": "tsx --env-file-if-exists=.env scripts/agents-e2e.ts"
+        "agents:e2e": "tsx --env-file-if-exists=.env scripts/agents-e2e.ts",
+        "deal:e2e": "tsx --env-file-if-exists=.env scripts/deal-e2e.ts"
     },
     "license": "UNLICENSED",
     "type": "module",

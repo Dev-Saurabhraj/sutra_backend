@@ -31,8 +31,27 @@ export class Orchestrator extends Agent {
       ? { hi: `ख़रीदना होगा: ${s.materials.map((m) => `${m.nameHi} ${m.needQty} ${m.unit}`).join(", ")}`, en: `to buy: ${s.materials.map((m) => `${m.name} ${m.needQty} ${m.unit}`).join(", ")}` }
       : { hi: "माल पूरा है", en: "materials in store" };
     const money = f ? { hi: `मुनाफ़ा ${f.marginPct}%${f.thin ? " (कम)" : ""}, एडवांस ${f.advancePct}%`, en: `margin ${f.marginPct}%${f.thin ? " (thin)" : ""}, ${f.advancePct}% advance` } : { hi: "", en: "" };
-    const hi = `🤖 Sutra ने तैयार किया: ${buyer} को ${o.qty} ${o.product.nameHi} ${hiDay(o.wantedBy?.toISOString())} तक चाहिए। ${when.hi}। ${buy.hi}। ${money.hi}। मंज़ूर करें तो Sutra एडवांस माँगेगा और माल का ऑर्डर भेजेगा।`;
-    const en = `Sutra prepared: ${buyer} wants ${o.qty} ${o.product.name} by ${enDay(o.wantedBy?.toISOString())}. ${when.en}; ${buy.en}; ${money.en}. Accept and Sutra asks the advance and orders the materials.`;
+    // AG2: a deal the agents haggled, and who weaves what
+    const option = s.deal?.status === "AGREED" ? s.options.find((x) => x.key === s.chosen) : undefined;
+    const partners = option?.sources.filter((x) => x.who === "PARTNER" && x.qty > 0) ?? [];
+    const own = option?.sources.filter((x) => x.who === "OWN").reduce((a, x) => a + x.qty, 0) ?? 0;
+    const first = s.ask?.targetRate ?? null;
+    const deal = option && s.deal?.agreed
+      ? {
+          hi: `मोलभाव: ${first ? `ख़रीदार ₹${first} से शुरू, ` : ""}₹${s.deal.agreed.price}/पीस पर तय (न्यूनतम ₹${option.floor})` +
+            (partners.length ? `। हमारे लूम ${own}, क्लस्टर के ${partners.length} बुनकर ${o.qty - own}` : "") + "। ",
+          en: `Deal: ${first ? `buyer opened at ₹${first}, ` : ""}agreed ₹${s.deal.agreed.price}/pc (floor ₹${option.floor})` +
+            (partners.length ? `; our looms ${own}, ${partners.length} cluster weavers ${o.qty - own}` : "") + ". ",
+        }
+      : { hi: "", en: "" };
+    const onTime = p?.qtyByWanted ?? o.qty;
+    const when2 = !option
+      ? when
+      : onTime >= o.qty
+        ? { hi: `पूरे ${o.qty} ${hiDay(option.deliverBy)} तक`, en: `all ${o.qty} by ${enDay(option.deliverBy)}` }
+        : { hi: `${onTime} तारीख़ तक, पूरे ${o.qty} ${hiDay(option.deliverBy)} तक`, en: `${onTime} by the date, all ${o.qty} by ${enDay(option.deliverBy)}` };
+    const hi = `🤖 Sutra ने तैयार किया: ${buyer} को ${o.qty} ${o.product.nameHi} ${hiDay(o.wantedBy?.toISOString())} तक चाहिए। ${deal.hi}${when2.hi}। ${buy.hi}। ${money.hi}। मंज़ूर करें तो Sutra एडवांस माँगेगा और माल का ऑर्डर भेजेगा${partners.length ? ", और बुनकरों को काम भेजेगा" : ""}।`;
+    const en = `Sutra prepared: ${buyer} wants ${o.qty} ${o.product.name} by ${enDay(o.wantedBy?.toISOString())}. ${deal.en}${when2.en}; ${buy.en}; ${money.en}. Accept and Sutra asks the advance and orders the materials${partners.length ? ", and sends the partner weavers their work" : ""}.`;
     await this.d.repos.orders.addMessage({ producerId: s.producerId, orderId: o.id, sender: "SUTRA", text: hi, textHi: hi, textEn: en });
     await this.d.repos.alerts.create({
       producerId: s.producerId, kind: "ORDER", route: `/order/${o.code}`,
@@ -40,7 +59,7 @@ export class Orchestrator extends Agent {
       titleHi: `${o.code} का प्लान तैयार: ${buyer}, ${o.qty} ${o.product.nameHi}। मंज़ूर करें?`,
       body: en.slice(0, 480), bodyHi: hi.slice(0, 480),
     });
-    await this.log(s, "asked owner", `${when.en} · ${buy.en} · ${money.en} → waiting for Accept in the app`);
+    await this.log(s, "asked owner", `${deal.en}${when2.en} · ${buy.en} · ${money.en} → waiting for Accept in the app`);
     return { stage: "OWNER_DECISION" };
   };
 
@@ -56,7 +75,7 @@ export class Orchestrator extends Agent {
     switch (e.type) {
       case "owner_decided":
         if (s.stage !== "OWNER_DECISION") return "ignore";
-        return e.accepted ? ["sales_confirm", "inventory_order", "finance_advance"] : "sales_decline";
+        return e.accepted ? ["sales_confirm", "inventory_order", "finance_advance", "production_share"] : "sales_decline";
       case "advance_confirmed":
         return s.stage === "ADVANCE" ? "production_start" : "ignore";
       case "produced":
@@ -70,7 +89,7 @@ export class Orchestrator extends Agent {
       case "buyer_paid":
         return "finance_payment";
       case "buyer_message":
-        return "sales_answer";
+        return s.stage === "NEGOTIATION" ? "sales_negotiate" : "sales_answer";
     }
   };
 
@@ -88,7 +107,11 @@ export class Orchestrator extends Agent {
 
 type Next =
   | "ignore" | "sales_confirm" | "inventory_order" | "finance_advance" | "sales_decline" | "production_start"
-  | "production_progress" | "finance_dispatch" | "sales_delivered" | "finance_close" | "finance_payment" | "sales_answer";
+  | "production_progress" | "finance_dispatch" | "sales_delivered" | "finance_close" | "finance_payment" | "sales_answer"
+  | "sales_negotiate" | "production_share";
+
+/** After an offer or a reply: agreed → the owner decides; still haggling → wait for the buyer; walked away → end. */
+const afterDeal = (s: OrderStateT) => (s.done ? END : s.stage === "OWNER_DECISION" ? "brief_owner" : "wait");
 
 /** One order, end to end. Specialists run in parallel where they don't depend on each other. */
 export function buildOrderGraph(d: AgentDeps, checkpointer: BaseCheckpointSaver) {
@@ -103,6 +126,10 @@ export function buildOrderGraph(d: AgentDeps, checkpointer: BaseCheckpointSaver)
     .addNode("production_plan", production.plan)
     .addNode("inventory_check", inventory.check)
     .addNode("finance_check", finance.check)
+    .addNode("finance_options", finance.priceOptions)
+    .addNode("sales_offer", sales.offer)
+    .addNode("sales_negotiate", sales.negotiate)
+    .addNode("production_share", production.share)
     .addNode("brief_owner", boss.briefOwner)
     .addNode("wait", boss.wait)
     .addNode("ignore", boss.ignore)
@@ -120,10 +147,14 @@ export function buildOrderGraph(d: AgentDeps, checkpointer: BaseCheckpointSaver)
     .addNode("orchestrator_close", boss.close)
     .addEdge(START, "sales_intake")
     .addConditionalEdges("sales_intake", (s) => (s.done ? END : ["production_plan", "inventory_check", "finance_check"]))
-    .addEdge(["production_plan", "inventory_check", "finance_check"], "brief_owner")
+    .addEdge(["production_plan", "inventory_check", "finance_check"], "finance_options")
+    .addEdge("finance_options", "sales_offer")
+    // nothing to haggle → straight to the owner (stage still INTAKE); an offer went out → wait for the buyer
+    .addConditionalEdges("sales_offer", (s) => (s.done ? END : s.stage === "NEGOTIATION" ? "wait" : "brief_owner"))
+    .addConditionalEdges("sales_negotiate", afterDeal)
     .addEdge("brief_owner", "wait")
     .addConditionalEdges("wait", boss.route)
-    .addEdge(["sales_confirm", "inventory_order", "finance_advance"], "wait")
+    .addEdge(["sales_confirm", "inventory_order", "finance_advance", "production_share"], "wait")
     .addEdge("sales_decline", END)
     .addEdge("finance_close", "orchestrator_close")
     .addEdge("orchestrator_close", END)

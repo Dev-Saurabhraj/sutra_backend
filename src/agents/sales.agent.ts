@@ -3,6 +3,11 @@ import { inr } from "../shared/money.js";
 import { shortDate } from "../shared/time.js";
 import { mergeAsk, orderAskTask, productCandidates } from "./buyer-intake.js";
 import { Agent, type OrderStateT, type OrderUpdate } from "./order-state.js";
+import {
+  buyerReplyTask, dealText, mergeReply, MIN_MARGIN, nextMove, offerText, openingMove, walkText,
+  type DealContext, type Negotiation, type OptionKey,
+} from "./deal-desk.js";
+import { advancePct } from "./finance.agent.js";
 
 const day = (iso: string | null | undefined) => (iso ? shortDate(new Date(iso)) : "");
 
@@ -49,6 +54,103 @@ export class SalesAgent extends Agent {
       return { done: true, stage: "CLOSED" };
     }
   };
+
+  // ------------------------------------------------------------------ AG2 deal desk
+
+  private async dealContext(s: OrderStateT): Promise<DealContext> {
+    const o = await this.order(s);
+    return {
+      code: o.code, qty: o.qty, product: o.product.name, productHi: o.product.nameHi,
+      wantedBy: s.production?.wantedBy ?? o.wantedBy?.toISOString() ?? "", buyer: o.buyer?.business ?? "Buyer",
+    };
+  }
+
+  /** After the plan: put the options to the buyer, take their price straight away, or (nothing to haggle) go to the owner. */
+  offer = async (s: OrderStateT): Promise<OrderUpdate> => {
+    const target = s.ask?.targetRate ?? null;
+    const move = openingMove(target, s.options);
+    if (move.kind === "NONE") return {};
+    if (move.kind === "ACCEPT") return this.agree(s, move.key, move.price);
+    if (move.kind === "WALK") return this.walk(s, move.key, move.best);
+    const ctx = await this.dealContext(s);
+    const text = offerText(move.negotiation, s.options, ctx, move.final);
+    await this.tellBuyer(s, text.en, text.hi);
+    await this.log(s, "offered deal", this.offersLine(move.negotiation, target));
+    return { deal: { ...move.negotiation, buyerLast: target }, stage: "NEGOTIATION" };
+  };
+
+  /** The buyer answered our offer: read it (model, checked by rules), then accept, counter or walk away. */
+  negotiate = async (s: OrderStateT): Promise<OrderUpdate> => {
+    const text = s.event?.type === "buyer_message" ? s.event.text : "";
+    const o = await this.order(s);
+    await this.d.repos.orders.addMessage({ producerId: s.producerId, orderId: o.id, sender: "BUYER", text, textEn: text, textHi: null });
+    const n = s.deal!;
+    const thought = await this.d.brain.json(buyerReplyTask(text, s.options, n));
+    const reply = mergeReply(thought?.value ?? null, text, s.options);
+    await this.log(s, "read reply", `"${text}" → ${reply.intent.toLowerCase()}${reply.price ? ` ₹${reply.price}` : ""}${reply.option ? ` (${reply.option})` : ""}`, thought?.by ?? "rules");
+    const move = nextMove(n, reply, s.options);
+    if (move.kind === "ACCEPT") return this.agree(s, move.key, move.price);
+    if (move.kind === "WALK") return this.walk(s, move.key, move.best, reply.price ?? n.buyerLast);
+    if (move.kind === "NONE") return {};
+    const ctx = await this.dealContext(s);
+    const out = offerText(move.negotiation, s.options, ctx, move.final);
+    await this.tellBuyer(s, out.en, out.hi);
+    await this.log(s, "countered", `round ${move.negotiation.round}${move.final ? " (best and final)" : ""}: ${this.offersLine(move.negotiation, reply.price)}`);
+    return { deal: move.negotiation };
+  };
+
+  private offersLine(n: Negotiation, buyer: number | null) {
+    const ours = Object.entries(n.offers).map(([k, v]) => `${k} ₹${v}`).join(" / ");
+    return `${buyer ? `buyer ₹${buyer} → ` : ""}we offer ${ours} per piece`;
+  }
+
+  /** Deal: re-price the request (revised proforma), set the date the option delivers, and hand it to the owner. */
+  private async agree(s: OrderStateT, key: OptionKey, price: number): Promise<OrderUpdate> {
+    const option = s.options.find((x) => x.key === key)!;
+    const ctx = await this.dealContext(s);
+    const buyerFirst = s.ask?.targetRate ?? null;
+    const deliverBy = new Date(option.deliverBy);
+    // the buyer's date stays theirs unless they chose to wait (OWN_LATER); the deal records what is on time and when all is
+    const later = key === "OWN_LATER" && Date.parse(option.deliverBy) > Date.parse(ctx.wantedBy);
+    const onTime = later ? ctx.qty : option.onTime;
+    const partnered = option.sources.some((x) => x.who === "PARTNER" && x.qty > 0);
+    const proforma = await this.d.market.revise(s.producerId, s.orderCode!, {
+      rate: price, promisedQtyByWanted: onTime, fullDate: deliverBy,
+      ...(later ? { wantedBy: deliverBy } : {}),
+      ...(partnered ? { parentCode: `DEAL-${s.orderCode}` } : {}),
+    });
+    const text = dealText(option, price, ctx, buyerFirst);
+    await this.tellBuyer(s, `${text.en}\nRevised proforma ${proforma.number}: ${inr(proforma.total)} incl. GST.`, text.hi);
+    await this.log(
+      s, "deal agreed",
+      `${key}: ${ctx.qty} × ₹${price} (${buyerFirst ? `buyer opened ₹${buyerFirst}, ` : ""}floor ₹${option.floor}) · margin ${text.marginPct}% · proforma ${proforma.number} ${inr(proforma.total)}`,
+    );
+    const share = text.marginPct / 100;
+    const finance = s.finance
+      ? { ...s.finance, rate: price, unitCost: option.unitCost, marginPct: text.marginPct, thin: share < MIN_MARGIN, total: proforma.total, advancePct: advancePct(proforma.total, share) }
+      : null;
+    const p = s.production;
+    const production = p ? { ...p, canMeet: onTime >= ctx.qty, qtyByWanted: onTime, fullDate: option.deliverBy, wantedBy: later ? option.deliverBy : p.wantedBy } : null;
+    const deal: Negotiation = { ...(s.deal ?? { round: 0, offers: {}, buyerLast: null }), status: "AGREED", agreed: { key, price } };
+    return { deal, chosen: key, finance, production, stage: "OWNER_DECISION" };
+  }
+
+  /** No deal above our floor: say so kindly, keep the best price open, and tell the owner. */
+  private async walk(s: OrderStateT, key: OptionKey, best: number, buyerLast: number | null = null): Promise<OrderUpdate> {
+    const option = s.options.find((x) => x.key === key)!;
+    const ctx = await this.dealContext(s);
+    const text = walkText(option, best, ctx, buyerLast);
+    await this.tellBuyer(s, text.en, text.hi);
+    const o = await this.order(s);
+    await this.d.repos.alerts.create({
+      producerId: s.producerId, kind: "ORDER", route: `/order/${o.code}`,
+      title: `No deal on ${o.code}: buyer${buyerLast ? ` stopped at ₹${buyerLast}` : " said no"}, our floor ₹${best}`,
+      titleHi: `${o.code} पर सौदा नहीं: ख़रीदार${buyerLast ? ` ₹${buyerLast} पर रुका` : " ने मना किया"}, हमारी न्यूनतम ₹${best}`,
+      body: text.en.slice(0, 480), bodyHi: text.hi.slice(0, 480),
+    });
+    await this.log(s, "walked away", `${buyerLast ? `buyer ₹${buyerLast} < ` : ""}floor ₹${best} (${key}); best price left open 3 days; owner told`);
+    return { deal: { ...(s.deal ?? { round: 0, offers: {}, buyerLast }), status: "WALKED", agreed: null }, done: true, stage: "CLOSED" };
+  }
 
   confirm = async (s: OrderStateT): Promise<OrderUpdate> => {
     const o = await this.order(s);

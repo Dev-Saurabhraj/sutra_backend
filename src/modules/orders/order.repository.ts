@@ -35,7 +35,7 @@ export class OrderRepository {
     });
   }
 
-  async list(producerId: string, statuses: OrderStatus[], take = 50): Promise<(OrderRow & { lastMessage: { text: string; textHi: string | null; sender: MessageSender } | null })[]> {
+  async list(producerId: string, statuses: OrderStatus[], take = 50): Promise<(OrderRow & { lastMessage: { text: string; textHi: string | null; textEn: string | null; sender: MessageSender } | null })[]> {
     const rows = await this.db.order.findMany({
       where: { producerId, status: { in: statuses } },
       include: { ...orderInclude, messages: { orderBy: { createdAt: "desc" }, take: 1 } },
@@ -44,7 +44,7 @@ export class OrderRepository {
     });
     return rows.map((o) => {
       const m = o.messages[0];
-      return { ...toRow(o), lastMessage: m ? { text: m.text, textHi: m.textHi, sender: m.sender } : null };
+      return { ...toRow(o), lastMessage: m ? { text: m.text, textHi: m.textHi, textEn: m.textEn, sender: m.sender } : null };
     });
   }
 

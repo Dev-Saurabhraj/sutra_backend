@@ -7,6 +7,9 @@ import { looksLikeOrder, utrIn } from "./buyer-intake.js";
 import { buildOrderGraph, type OrderGraph } from "./order-graph.js";
 import type { AgentDeps, AgentEvent, OrderStateT } from "./order-state.js";
 
+/** How long a buyer's replies count as part of an open negotiation (walkText keeps our best price open as long). */
+const OFFER_VALID_MS = 3 * 86_400_000;
+
 /**
  * Runs the agents in the background. A buyer's WhatsApp starts an order's graph; what the owner does in the app
  * (and what the buyer sends later) resumes it. Work is done one job at a time, off the request path, so the app
@@ -83,7 +86,9 @@ export class AgentRunner implements BuyerDesk {
     if (!producerId) return this.logger.warn({ businessPhone: this.businessPhone }, "AGENT_BUSINESS_PHONE matches no business; buyer message dropped");
     const utr = utrIn(text);
     const active = await this.d.repo.activeThreadForBuyer(producerId, from);
-    if (active && (utr || !looksLikeOrder(text))) {
+    // while haggling, every reply ("send 500 at 2950") is part of the deal, not a new order; our offer stands 3 days
+    const haggling = active?.waitingFor === "NEGOTIATION" && this.d.clock.now().getTime() - (active.updatedAt?.getTime() ?? 0) < OFFER_VALID_MS;
+    if (active && (utr || !looksLikeOrder(text) || haggling)) {
       return this.resume(active.id, utr ? { type: "buyer_paid", utr, text } : { type: "buyer_message", text });
     }
     const producer = await this.d.repos.producers.findProfile(producerId);

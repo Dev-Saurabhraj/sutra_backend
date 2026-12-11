@@ -1,5 +1,5 @@
-// Before the AG1 demo: make Rohit's live data the medium unit of the story and give the agents a clean log.
-// Keeps every account and record; only fixes what the demo shows.   npm run demo:prep
+// Before the AG1/AG2 demo: make Rohit's live data the medium unit of the story, remove what the last deal demo left
+// and give the agents a clean log. Keeps every account and seed record; only fixes what the demo shows.   npm run demo:prep
 import { PrismaClient } from "@prisma/client";
 
 const db = new PrismaClient();
@@ -18,6 +18,72 @@ await db.capacityEvent.updateMany({ where: { producerId: rohit.id, kind: "FESTIV
 for (const p of await db.product.findMany({ where: { producerId: rohit.id, category: "Pure Silk Saree" } })) {
   const fixed = p.name.replace(/^Pure Silk .*?Saree/, "Pure Silk Chanderi Saree");
   if (fixed !== p.name) await db.product.update({ where: { id: p.id }, data: { name: fixed } });
+}
+
+// AG2 deal demo leftovers, so it can run again. Removed only when nothing was dispatched or invoiced yet
+// (no tax invoice → no khata entry; no dispatch → no stock movement). Seed orders never have DEAL- or an agent thread.
+// Runs before the agent log is cleared: the threads say which orders came from a WhatsApp buyer.
+// --reset-demo-orders also clears agent-made orders already CONFIRMED / IN_PRODUCTION (they hold looms and push every
+// next run's dates out), and the e2e buyers' noisy order/payment alerts. Pieces already made stay in stock.
+const RESET = process.argv.includes("--reset-demo-orders");
+const E2E_BUYERS = ["Neel Textiles", "Saanjh Studio"];
+// the fixed UTRs scripts/agents-e2e.ts pays with (advance, balance): their payment alerts are test noise, whoever the buyer
+const E2E_UTRS = ["412345678901", "998877665544"];
+const threadCodes = (await db.agentThread.findMany({ where: { orderCode: { not: null } }, select: { orderCode: true } }))
+  .map((t) => t.orderCode as string);
+const leftovers = await db.order.findMany({
+  where: { OR: [{ parentCode: { startsWith: "DEAL-" } }, { producerId: rohit.id, code: { in: threadCodes } }] },
+  select: {
+    id: true, code: true, status: true, parentCode: true, dispatchedAt: true,
+    producer: { select: { slug: true } }, invoices: { select: { kind: true } },
+  },
+  orderBy: { code: "asc" },
+});
+type Leftover = (typeof leftovers)[number];
+const finalDoc = (o: Leftover) => o.invoices.some((i) => i.kind !== "PROFORMA");
+const isDeal = (o: Leftover) => !!o.parentCode?.startsWith("DEAL-");
+const started = RESET ? ["CONFIRMED", "IN_PRODUCTION"] : [];
+const removable = (o: Leftover) => !finalDoc(o) && !o.dispatchedAt && (isDeal(o)
+  ? ["QUOTED", "CONFIRMED", "DECLINED", ...started].includes(o.status) // a CONFIRMED one would hold looms in the next plan
+  : ["QUOTED", "DECLINED", ...started].includes(o.status)); // a WhatsApp buyer's order the agents left mid-way
+const gone = leftovers.filter(removable);
+const kept = leftovers.filter((o) => !gone.includes(o) && (isDeal(o) || started.length > 0));
+
+// e2e buyers' order/payment alerts ("Neel Textiles paid for KH/…", "Advance ₹… paid for SUT-…"): by name or by route
+const e2eCodes = RESET
+  ? (await db.order.findMany({
+      where: { producerId: rohit.id, buyer: { OR: E2E_BUYERS.flatMap((n) => [{ name: { contains: n } }, { business: { contains: n } }]) } },
+      select: { code: true },
+    })).map((o) => `/order/${o.code}`)
+  : [];
+const noisyAlerts = RESET
+  ? [{
+      producerId: rohit.id, kind: { in: ["ORDER" as const, "PAYMENT" as const] },
+      OR: [
+        ...E2E_BUYERS.flatMap((n) => [{ title: { contains: n } }, { body: { contains: n } }]),
+        { route: { in: e2eCodes } },
+      ],
+    }, {
+      producerId: rohit.id, kind: "PAYMENT" as const,
+      OR: E2E_UTRS.flatMap((u) => [{ title: { contains: u } }, { body: { contains: u } }]),
+    }]
+  : [];
+
+if (gone.length || RESET) {
+  const ids = gone.map((o) => o.id);
+  const [alerts, messages, invoices, orders] = await db.$transaction([
+    db.alert.deleteMany({ where: { OR: [{ route: { in: gone.map((o) => `/order/${o.code}`) } }, ...noisyAlerts] } }),
+    db.message.deleteMany({ where: { orderId: { in: ids } } }),
+    db.invoice.deleteMany({ where: { orderId: { in: ids }, kind: "PROFORMA" } }),
+    db.order.deleteMany({ where: { id: { in: ids } } }), // advance (amount, status, UTR) lives on the order row
+  ]);
+  console.log(`✔ Deal demo reset${RESET ? " (--reset-demo-orders)" : ""}: ${orders.count} orders · ${messages.count} messages · ` +
+    `${invoices.count} proformas · ${alerts.count} alerts removed`);
+  for (const o of gone) console.log(`  − ${o.code}  ${o.producer.slug.padEnd(10)} ${o.status.padEnd(13)} ${o.parentCode ?? "(agent thread)"}`);
+} else console.log("✔ Deal demo: nothing to remove  (add --reset-demo-orders to also clear agent orders in production)");
+for (const o of kept) {
+  const why = finalDoc(o) ? "invoiced" : o.dispatchedAt ? "dispatched" : "in production";
+  console.log(`  ! kept ${o.code} (${o.producer.slug}, ${o.status}): ${why}`);
 }
 
 // a clean agent log: journal, threads and LangGraph's checkpoints

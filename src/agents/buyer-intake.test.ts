@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { CatalogItem } from "./agent.repository.js";
 import {
   askedQty,
+  askedRate,
   DEFAULT_LEAD_DAYS,
   looksLikeOrder,
   matchProduct,
+  mentionsNumber,
   mergeAsk,
+  OrderAskSchema,
+  orderAskTask,
   productCandidates,
   readOrderRules,
   utrIn,
@@ -114,30 +118,103 @@ describe("matchProduct / productCandidates", () => {
 
 describe("readOrderRules / mergeAsk", () => {
   it("rules alone read the demo message", () => {
-    expect(readOrderRules("Need 500 cotton sarees by 30 Dec", CATALOG, NOW)).toEqual({ productId: "sc", qty: 500, wantedBy: "2026-12-30" });
+    expect(readOrderRules("Need 500 cotton sarees by 30 Dec", CATALOG, NOW)).toEqual({ productId: "sc", qty: 500, wantedBy: "2026-12-30", targetRate: null });
   });
 
   it("no model answer → the rules", () => {
-    expect(mergeAsk(null, "200 dupatte chahiye 2 hafte mein", CATALOG, NOW)).toEqual({ productId: "dup", qty: 200, wantedBy: "2026-12-26" });
+    expect(mergeAsk(null, "200 dupatte chahiye 2 hafte mein", CATALOG, NOW)).toEqual({ productId: "dup", qty: 200, wantedBy: "2026-12-26", targetRate: null });
   });
 
   it("trusts the model where it agrees with the catalog", () => {
-    const ai = { isOrder: true, productId: "silk", qty: 40, wantedBy: "2027-01-10" };
-    expect(mergeAsk(ai, "40 of the zari ones by 10 jan", CATALOG, NOW)).toEqual({ productId: "silk", qty: 40, wantedBy: "2027-01-10" });
+    const ai = { isOrder: true, productId: "silk", qty: 40, wantedBy: "2027-01-10", targetRate: null };
+    expect(mergeAsk(ai, "40 of the zari ones by 10 jan", CATALOG, NOW)).toEqual({ productId: "silk", qty: 40, wantedBy: "2027-01-10", targetRate: null });
   });
 
   it("an invented product id, a missing qty or a past date fall back to the rules", () => {
-    const ai = { isOrder: true, productId: "made-up", qty: null, wantedBy: "2020-01-01" };
-    expect(mergeAsk(ai, "Need 500 cotton sarees by 30 Dec", CATALOG, NOW)).toEqual({ productId: "sc", qty: 500, wantedBy: "2026-12-30" });
+    const ai = { isOrder: true, productId: "made-up", qty: null, wantedBy: "2020-01-01", targetRate: null };
+    expect(mergeAsk(ai, "Need 500 cotton sarees by 30 Dec", CATALOG, NOW)).toEqual({ productId: "sc", qty: 500, wantedBy: "2026-12-30", targetRate: null });
   });
 
   it("the model can settle a tie the rules could not", () => {
-    const ai = { isOrder: true, productId: "silk", qty: 100, wantedBy: null };
+    const ai = { isOrder: true, productId: "silk", qty: 100, wantedBy: null, targetRate: null };
     expect(mergeAsk(ai, "100 chanderi sarees", CATALOG, NOW)?.productId).toBe("silk");
     expect(mergeAsk(null, "100 chanderi sarees", CATALOG, NOW)).toBeNull();
   });
 
   it("no product and no quantity → null", () => {
     expect(mergeAsk(null, "hello, are you open?", CATALOG, NOW)).toBeNull();
+  });
+});
+
+describe("askedRate", () => {
+  it("reads the price per piece in its usual forms", () => {
+    expect(askedRate("Need 500 cotton sarees by 30 Dec, best price 2800 per piece")).toBe(2800);
+    expect(askedRate("500 sarees @2800")).toBe(2800);
+    expect(askedRate("500 sarees @ ₹2,800")).toBe(2800);
+    expect(askedRate("2800 per piece, 500 sarees")).toBe(2800);
+    expect(askedRate("2800/pc for 500")).toBe(2800);
+    expect(askedRate("can do 2800 each")).toBe(2800);
+    expect(askedRate("rate 2800, 500 pcs")).toBe(2800);
+    expect(askedRate("₹2,800 for 500 sarees")).toBe(2800);
+    expect(askedRate("price: 2800")).toBe(2800);
+    expect(askedRate("500 sarees 2800/-")).toBe(2800);
+    expect(askedRate("500 sarees at 2800")).toBe(2800);
+    expect(askedRate("2800 rs, 500 sarees")).toBe(2800);
+    expect(askedRate("500 साड़ी 2800 रुपये")).toBe(2800);
+  });
+
+  it("does not take the quantity, a date, a phone or a UTR", () => {
+    expect(askedRate("Need 500 cotton sarees by 30 Dec")).toBeNull();
+    expect(askedRate("need 500 sarees by 30/12, call 9876543210")).toBeNull();
+    expect(askedRate("paid, UTR 412345678901")).toBeNull();
+    expect(askedRate("500 sarees at 30 Dec")).toBeNull();
+    expect(askedRate("send @ 500 pcs")).toBeNull();
+  });
+
+  it("only 100 to 10 lakh rupees counts", () => {
+    expect(askedRate("rate 50")).toBeNull();
+    expect(askedRate("rate 5000000")).toBeNull();
+    expect(askedRate("rate 1,00,000")).toBe(100000);
+  });
+});
+
+describe("price and quantity stay apart", () => {
+  it("askedQty never returns the price", () => {
+    expect(askedQty("Need 500 cotton sarees by 30 Dec, best price 2800 per piece")).toBe(500);
+    expect(askedQty("2800 per piece, 500 sarees")).toBe(500);
+    expect(askedQty("rate 2800, 500 pcs by 30 Dec")).toBe(500);
+    expect(askedQty("₹2,800 for 500 sarees")).toBe(500);
+    expect(askedQty("at 2800 each, need 500")).toBe(500);
+    expect(askedQty("2800/- 500 sarees")).toBe(500);
+  });
+
+  it("readOrderRules fills the target rate", () => {
+    expect(readOrderRules("Need 500 cotton sarees by 30 Dec, best price 2800 per piece", CATALOG, NOW)).toEqual({
+      productId: "sc",
+      qty: 500,
+      wantedBy: "2026-12-30",
+      targetRate: 2800,
+    });
+  });
+
+  it("mergeAsk trusts the model's rate only when the text says it", () => {
+    const text = "Need 500 cotton sarees by 30 Dec, best price 2,800 per piece";
+    const ai = { isOrder: true, productId: "sc", qty: 500, wantedBy: "2026-12-30", targetRate: 2800 };
+    expect(mergeAsk(ai, text, CATALOG, NOW)?.targetRate).toBe(2800);
+    expect(mergeAsk({ ...ai, targetRate: 2750 }, text, CATALOG, NOW)?.targetRate).toBe(2800);
+    expect(mergeAsk({ ...ai, targetRate: 2750 }, "Need 500 cotton sarees by 30 Dec", CATALOG, NOW)?.targetRate).toBeNull();
+    expect(mergeAsk({ ...ai, targetRate: null }, "500 sarees by 30 Dec, @2800", CATALOG, NOW)?.targetRate).toBe(2800);
+  });
+
+  it("mentionsNumber ignores commas and partial digits", () => {
+    expect(mentionsNumber("₹2,950 ok", 2950)).toBe(true);
+    expect(mentionsNumber("29500", 2950)).toBe(false);
+    expect(mentionsNumber("२९५०", 2950)).toBe(true);
+  });
+
+  it("the model task asks for the target rate", () => {
+    const task = orderAskTask("x", CATALOG, NOW);
+    expect(task.system).toMatch(/targetRate/);
+    expect(OrderAskSchema.safeParse({ isOrder: true, productId: "sc", qty: 5, wantedBy: null, targetRate: 2800 }).success).toBe(true);
   });
 });

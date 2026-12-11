@@ -1,6 +1,8 @@
 import { THIN_MARGIN } from "../engine/pricing.js";
 import { inr, round2 } from "../shared/money.js";
+import { shortDate } from "../shared/time.js";
 import { upiLink } from "../shared/upi.js";
+import { buildOptions } from "./deal-desk.js";
 import { Agent, type OrderStateT, type OrderUpdate } from "./order-state.js";
 
 /** Advance policy: more up front when the margin is thin or the order is big (Sutra never holds the money). */
@@ -27,6 +29,31 @@ export class FinanceAgent extends Agent {
       `₹${o.rate}/pc vs cost ₹${round2(unitCost)} → margin ${m.pct}%${finance.thin ? " ⚠ thin" : ""} · order ${inr(total)} → ask ${pct}% advance`,
     );
     return { finance };
+  };
+
+  /**
+   * AG2: after production and the cluster have answered, the options the buyer can choose from, each with its real
+   * blended cost, a walk-away floor (10% margin) and an opening ask. Numbers only from the rules (deal-desk.ts).
+   */
+  priceOptions = async (s: OrderStateT): Promise<OrderUpdate> => {
+    const p = s.production;
+    const f = s.finance;
+    if (!p || !f || !s.orderCode) return { options: [] };
+    const [producer, o] = await Promise.all([this.producer(s), this.order(s)]);
+    const options = buildOptions({
+      qty: o.qty, wantedBy: p.wantedBy, listRate: o.rate, ownUnitCost: f.unitCost,
+      ownProducerId: producer.id, ownProductId: o.product.id, ownMaker: producer.businessName,
+      ownByWanted: Math.min(p.qtyByWanted, o.qty), ownFullDate: p.fullDate, partners: s.partners, restDate: s.restDate,
+    });
+    const target = s.ask?.targetRate ?? null;
+    if (options.length > 1 || (target !== null && target < (options[0]?.ask ?? 0))) {
+      await this.log(
+        s, "priced options",
+        options.map((x) => `${x.key}: all by ${shortDate(new Date(x.deliverBy))}, cost ₹${x.unitCost}/pc → floor ₹${x.floor}, ask ₹${x.ask}`).join(" · ") +
+          (target !== null ? ` · buyer wants ₹${target}` : ""),
+      );
+    }
+    return { options };
   };
 
   askAdvance = async (s: OrderStateT): Promise<OrderUpdate> => {
