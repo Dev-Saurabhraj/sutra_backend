@@ -4,6 +4,7 @@ import type { Repositories, UnitOfWork } from "../../data/unit-of-work.js";
 import { inr, round2 } from "../../shared/money.js";
 import { shortDate, type Clock } from "../../shared/time.js";
 import type { NewWorker, WorkerRow } from "./labour.repository.js";
+import { checkMinimumWage, minimumWageFor, type WageCheck } from "./minimum-wages.js";
 import { balances, currentPeriod, dayRate, istDate, settle, type Period } from "./wages.js";
 
 export type WorkerView = WorkerRow & {
@@ -14,6 +15,8 @@ export type WorkerView = WorkerRow & {
   overdue: number;
   period: Period;
   todayUnits: number | null;
+  /** L4: set when a day/monthly rate is below the state's unskilled minimum (a warning, never a block). */
+  wageCheck: WageCheck | null;
 };
 
 /** Labour: attendance and piece work create earnings; wages and advances are payments. */
@@ -28,7 +31,9 @@ export class LabourService {
     const now = this.clock.now();
     const today = istDate(now);
     const workers = await this.repos.labour.workers(producerId);
-    const [lifetime, attendance] = await Promise.all([this.repos.labour.totals(producerId), this.repos.labour.attendanceOn(producerId, today)]);
+    const [lifetime, attendance, rule] = await Promise.all([
+      this.repos.labour.totals(producerId), this.repos.labour.attendanceOn(producerId, today), this.minimumWageRule(producerId),
+    ]);
     // Periods depend only on the pay cycle, so one query per distinct cycle (not per worker).
     const cycles = [...new Set(workers.map((w) => w.payCycle))];
     const periodTotals = new Map(
@@ -44,6 +49,7 @@ export class LabourService {
         ...w, wageDue, advancePending, earnedThisPeriod, period,
         overdue: round2(Math.max(0, wageDue - earnedThisPeriod)),
         todayUnits: attendance.get(w.id) ?? null,
+        wageCheck: checkMinimumWage(w, rule),
       });
     }
     return {
@@ -59,13 +65,20 @@ export class LabourService {
     };
   }
 
-  addWorker(producerId: string, input: Omit<NewWorker, "producerId">) {
-    return this.repos.labour.createWorker({ ...input, producerId });
+  async addWorker(producerId: string, input: Omit<NewWorker, "producerId">) {
+    const w = await this.repos.labour.createWorker({ ...input, producerId });
+    return { ...w, wageCheck: checkMinimumWage(w, await this.minimumWageRule(producerId)) };
   }
 
   async updateWorker(producerId: string, id: string, input: Partial<Omit<NewWorker, "producerId">> & { active?: boolean }) {
     await this.worker(producerId, id);
-    return this.repos.labour.updateWorker(id, input);
+    const w = await this.repos.labour.updateWorker(id, input);
+    return { ...w, wageCheck: checkMinimumWage(w, await this.minimumWageRule(producerId)) };
+  }
+
+  /** L4: what a day/monthly rate would be checked against, before saving (the add-worker sheet asks as you type). */
+  async wageCheck(producerId: string, input: { wageType: NewWorker["wageType"]; rate: number }) {
+    return { wageCheck: checkMinimumWage(input, await this.minimumWageRule(producerId)) };
   }
 
   /** Today's roll call: 1 = present, 0.5 = half day, 0 = absent. Re-marking replaces the earlier mark. */
@@ -159,6 +172,11 @@ export class LabourService {
       `Due: ${inr(Math.max(0, wageDue))}${advancePending > 0 ? `\nAdvance pending: ${inr(advancePending)}` : ""}`;
     const phone = (w.phone ?? "").replace(/\D/g, "");
     return { textHi, textEn, whatsappUrl: `https://wa.me/${phone}?text=${encodeURIComponent(textHi)}` };
+  }
+
+  private async minimumWageRule(producerId: string) {
+    const p = await this.repos.producers.findProfile(producerId);
+    return p ? minimumWageFor({ state: p.state, city: p.city, industryKey: p.industry.key }, this.clock.now()) : null;
   }
 
   private async worker(producerId: string, id: string): Promise<WorkerRow> {
