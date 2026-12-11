@@ -75,6 +75,19 @@ export class AgentRepository {
     return this.db.ledgerEntry.findFirst({ where: { id: entryId, producerId }, select: { invoiceNo: true } }).then((e) => e?.invoiceNo ?? null);
   }
 
+  /**
+   * The order a UPI reference (UTR) was already given for at this business, if any: an advance on an order, or a
+   * payment the agents noted. A UTR belongs to one payment only, so a second use is a mistake or a trick.
+   */
+  async utrUsedOn(producerId: string, utr: string): Promise<{ orderCode: string | null; advance: boolean } | null> {
+    const order = await this.db.order.findFirst({ where: { producerId, advanceRef: utr }, select: { code: true } });
+    if (order) return { orderCode: order.code, advance: true };
+    const step = await this.db.agentStep.findFirst({
+      where: { producerId, action: "payment claimed", detail: { startsWith: `UTR ${utr} ` } }, include: { thread: { select: { orderCode: true } } },
+    });
+    return step ? { orderCode: step.thread.orderCode, advance: false } : null;
+  }
+
   /** The order's final sale document (tax invoice or bill of supply), not the proforma. */
   saleInvoice(orderCode: string) {
     return this.db.invoice.findFirst({

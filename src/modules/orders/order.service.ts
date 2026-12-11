@@ -5,7 +5,7 @@ import type { EventBus } from "../../events/event-bus.js";
 import type { Repositories, UnitOfWork } from "../../data/unit-of-work.js";
 import type { Translator } from "../../ai/translator.js";
 import { availableActions, deliveredOnTime, nextStatus, updatedOnTimeRate, type OrderAction, type OrderStatusKind } from "../../engine/order-flow.js";
-import { margin, unitCost } from "../../engine/pricing.js";
+import { dealPriceCheck, isDealMain, margin, unitCost, type PriceCheck } from "../../engine/pricing.js";
 import { stateForCity } from "../../shared/gst/states.js";
 import { ewayBillFields, ewayBillNeed } from "../../shared/gst/eway-bill.js";
 import { inr, round2 } from "../../shared/money.js";
@@ -55,13 +55,16 @@ export class OrderService {
   async detail(producerId: string, code: string) {
     const producer = await this.producer(producerId);
     const order = await this.order(producerId, code);
-    const [canDeliver, price, messages, invoices, group] = await Promise.all([
+    const [canDeliver, ownPrice, messages, invoices, group] = await Promise.all([
       this.canDeliver(producer, order),
       this.priceCheck(producerId, order),
       this.repos.orders.messages(order.id),
       this.repos.orders.invoices(order.id),
       order.parentCode ? this.repos.orders.group(order.parentCode) : Promise.resolve([]),
     ]);
+    // AG2: on the main order of a deal, what is kept per piece counts what the cluster weavers are paid
+    const partners = isDealMain(order) ? group.filter((g) => g.code !== order.code) : [];
+    const price = ownPrice && partners.length ? dealPriceCheck(ownPrice, order.qty, partners.map((g) => ({ qty: g.qty, rate: Number(g.rate) }))) : ownPrice;
     return {
       order,
       actions: availableActions(order.status as OrderStatusKind),
@@ -231,7 +234,7 @@ export class OrderService {
   }
 
   /** Price floor: materials by recipe at latest rates + piece wages, against the order's rate. */
-  private async priceCheck(producerId: string, order: OrderRow) {
+  private async priceCheck(producerId: string, order: OrderRow): Promise<PriceCheck | null> {
     const [product, workers] = await Promise.all([this.repos.stock.recipeDetails(producerId, order.product.id), this.repos.labour.workers(producerId)]);
     if (!product) return null;
     const pieceRates = workers.filter((w) => w.wageType === "PIECE" && w.productId === product.id).map((w) => w.rate);

@@ -58,9 +58,11 @@ export function ewayBillFields(i: EwayInput) {
     partA: {
       supplyType: "Outward",
       subSupplyType: "Supply",
+      // a proforma is not a supply document: the portal wants the tax invoice issued at dispatch
       docType: i.docType === "BILL_OF_SUPPLY" ? "Bill of Supply" : "Tax Invoice",
-      docNo: i.docNo,
-      docDate: ddmmyyyy(i.docDate),
+      docNo: i.docType === "PROFORMA" ? "" : i.docNo,
+      docDate: i.docType === "PROFORMA" ? "" : ddmmyyyy(i.docDate),
+      fromProforma: i.docType === "PROFORMA" ? i.docNo : null,
       fromGstin: i.from.gstin ?? "URP",
       fromTradeName: i.from.name,
       fromPlace: i.from.city,

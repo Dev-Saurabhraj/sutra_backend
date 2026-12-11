@@ -78,6 +78,21 @@ export class FinanceAgent extends Agent {
   /** The buyer sent a UTR: record the claim and ask the owner to check the bank (only people confirm money). */
   paymentClaimed = async (s: OrderStateT): Promise<OrderUpdate> => {
     const utr = s.event?.type === "buyer_paid" ? s.event.utr : "";
+    const used = await this.d.repo.utrUsedOn(s.producerId, utr);
+    if (used) {
+      // the same advance reference sent again for the same order: already noted, nothing new to check
+      if (used.advance && used.orderCode === s.orderCode && s.stage === "ADVANCE") {
+        await this.tellBuyer(s, `UTR ${utr} is already noted; we will confirm as soon as it shows in our account.`);
+        return {};
+      }
+      await this.log(s, "refused UTR", `UTR ${utr} was already given for ${used.orderCode ?? "an earlier payment"} → asked the buyer for this payment's reference`);
+      await this.tellBuyer(
+        s,
+        `UTR ${utr} was already used for an earlier payment${used.orderCode && used.orderCode !== s.orderCode ? ` (order ${used.orderCode})` : ""}. ` +
+          `Please check your UPI app and send the 12-digit reference of this payment.`,
+      );
+      return {};
+    }
     if (s.stage === "ADVANCE") {
       await this.d.market.claimAdvance(s.buyerId, s.orderCode!, utr);
       await this.log(s, "advance claimed", `buyer says paid, UTR ${utr} → owner asked to confirm on the order`);

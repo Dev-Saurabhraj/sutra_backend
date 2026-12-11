@@ -27,8 +27,8 @@ for (const p of await db.product.findMany({ where: { producerId: rohit.id, categ
 // next run's dates out), and the e2e buyers' noisy order/payment alerts. Pieces already made stay in stock.
 const RESET = process.argv.includes("--reset-demo-orders");
 const E2E_BUYERS = ["Neel Textiles", "Saanjh Studio"];
-// the fixed UTRs scripts/agents-e2e.ts pays with (advance, balance): their payment alerts are test noise, whoever the buyer
-const E2E_UTRS = ["412345678901", "998877665544"];
+// the UTR prefixes scripts/agents-e2e.ts pays with (advance, balance): their payment alerts are test noise, whoever the buyer
+const E2E_UTRS = ["412345", "998877"]; // prefixes: each run adds its own 6 digits
 const threadCodes = (await db.agentThread.findMany({ where: { orderCode: { not: null } }, select: { orderCode: true } }))
   .map((t) => t.orderCode as string);
 const leftovers = await db.order.findMany({

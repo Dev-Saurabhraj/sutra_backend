@@ -3,6 +3,10 @@
 // Uses Neel Textiles (+919700000002) so Kaveri Boutique stays clean for the live demo.
 import { PrismaClient } from "@prisma/client";
 
+// a UTR belongs to one payment, so every run pays with its own (fixed prefixes, so demo-prep can clear the alerts)
+const RUN = String(Date.now()).slice(-6);
+const ADVANCE_UTR = `412345${RUN}`;
+const BALANCE_UTR = `998877${RUN}`;
 const API = process.env.SUTRA_API ?? `http://localhost:${process.env.PORT ?? 4000}`;
 const OWNER = "+919800000001";
 const BUYER = process.argv.includes("--from") ? process.argv[process.argv.indexOf("--from") + 1]! : "+919700000002";
@@ -91,7 +95,7 @@ async function main() {
   ok(`owner Accept → buyer confirmed, materials checked, advance asked (waiting for ${afterAccept.waitingFor})`);
 
   t0 = new Date();
-  await whatsapp("Advance paid, UTR 412345678901");
+  await whatsapp(`Advance paid, UTR ${ADVANCE_UTR}`);
   await waitFor(thread, { action: "advance claimed" }, t0, "buyer's advance UTR");
   ok("buyer's UTR recorded, owner alerted to check the bank");
 
@@ -112,8 +116,14 @@ async function main() {
   await waitFor(thread, { stage: "PAYMENT" }, t0, "dispatch → invoice");
   ok("dispatched → invoice, e-way bill check, balance link sent");
 
+  // a UTR belongs to one payment: the advance's reference sent again for the balance is refused, not alerted
   t0 = new Date();
-  await whatsapp("Goods received, balance paid UTR 998877665544");
+  await whatsapp(`Goods received, balance paid UTR ${ADVANCE_UTR}`);
+  await waitFor(thread, { action: "refused UTR" }, t0, "a reused UTR refused");
+  ok("the advance's UTR sent again for the balance → refused, buyer asked for the right one");
+
+  t0 = new Date();
+  await whatsapp(`Goods received, balance paid UTR ${BALANCE_UTR}`);
   await waitFor(thread, { action: "payment claimed" }, t0, "buyer's balance UTR");
   ok("buyer's balance UTR recorded, owner alerted");
 

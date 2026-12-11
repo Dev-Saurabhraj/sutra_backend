@@ -35,16 +35,21 @@ export class OrderRepository {
     });
   }
 
-  async list(producerId: string, statuses: OrderStatus[], take = 50): Promise<(OrderRow & { lastMessage: { text: string; textHi: string | null; textEn: string | null; sender: MessageSender } | null })[]> {
+  async list(producerId: string, statuses: OrderStatus[], take = 50): Promise<(OrderRow & { lastMessage: { text: string; textHi: string | null; textEn: string | null; sender: MessageSender } | null; agent: AgentMark | null })[]> {
     const rows = await this.db.order.findMany({
       where: { producerId, status: { in: statuses } },
       include: { ...orderInclude, messages: { orderBy: { createdAt: "desc" }, take: 1 } },
       orderBy: [{ updatedAt: "desc" }],
       take,
     });
+    // AG1: which of these orders Sutra's agents are looking after (the home page's AI desk shows only those)
+    const threads = rows.length
+      ? await this.db.agentThread.findMany({ where: { producerId, orderCode: { in: rows.map((o) => o.code) } }, select: { orderCode: true, status: true, waitingFor: true } })
+      : [];
+    const agentOf = new Map(threads.map((t) => [t.orderCode, { status: t.status, stage: t.waitingFor }]));
     return rows.map((o) => {
       const m = o.messages[0];
-      return { ...toRow(o), lastMessage: m ? { text: m.text, textHi: m.textHi, textEn: m.textEn, sender: m.sender } : null };
+      return { ...toRow(o), lastMessage: m ? { text: m.text, textHi: m.textHi, textEn: m.textEn, sender: m.sender } : null, agent: agentOf.get(o.code) ?? null };
     });
   }
 
@@ -74,11 +79,16 @@ export class OrderRepository {
 
   /** Orders created together by one request split across makers. */
   async group(parentCode: string) {
-    return this.db.order.findMany({ where: { parentCode }, select: { code: true, qty: true, status: true, producer: { select: { businessName: true } } }, orderBy: { code: "asc" } });
+    return this.db.order.findMany({ where: { parentCode }, select: { code: true, qty: true, rate: true, status: true, producer: { select: { businessName: true } } }, orderBy: { code: "asc" } });
   }
 
   async update(id: string, data: Prisma.OrderUncheckedUpdateInput): Promise<void> {
     await this.db.order.update({ where: { id }, data });
+  }
+
+  /** Was this UPI reference already given as the advance on another of the business's orders? */
+  async advanceRefUsed(producerId: string, utr: string, exceptOrderId: string): Promise<boolean> {
+    return (await this.db.order.count({ where: { producerId, advanceRef: utr, id: { not: exceptOrderId } } })) > 0;
   }
 
   async producerOf(id: string): Promise<string> {
@@ -121,6 +131,9 @@ export class OrderRepository {
       : null;
   }
 }
+
+/** An order Sutra's agents run: the thread's status (RUNNING · WAITING · DONE · FAILED) and the stage it waits in. */
+export type AgentMark = { status: string; stage: string | null };
 
 function toRow(o: OrderWithParts) {
   return {

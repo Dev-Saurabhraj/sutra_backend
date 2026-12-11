@@ -211,6 +211,11 @@ export class MarketService {
     if (!o) throw AppError.notFound("Order");
     if (!o.advance || o.advance.status === "PAID") throw AppError.conflict("NO_ADVANCE_DUE", "No advance is due on this order");
     const producerId = await this.repos.orders.producerOf(o.id);
+    if (o.advance.status === "CLAIMED" && o.advance.ref === utr) return this.order(buyerId, code);
+    // a UTR belongs to one payment: refuse one already given for another order at this business
+    if (await this.repos.orders.advanceRefUsed(producerId, utr, o.id)) {
+      throw AppError.conflict("UTR_USED", "This UPI reference was already given for another payment. Please send the reference of this payment.");
+    }
     await this.uow.run(async (repos) => {
       await repos.orders.update(o.id, { advanceStatus: "CLAIMED", advanceRef: utr });
       const en = `Advance of ${inr(o.advance!.amount)} paid. UPI reference ${utr}.`;
