@@ -86,6 +86,11 @@ export class OrderRepository {
     await this.db.order.update({ where: { id }, data });
   }
 
+  /** AG2: partner asks of a deal still waiting for the partner's answer (not the main order itself). */
+  openDealAsks(parentCode: string, mainCode: string) {
+    return this.db.order.findMany({ where: { parentCode, status: "QUOTED", code: { not: mainCode } }, select: { id: true, code: true, producerId: true } });
+  }
+
   /** Was this UPI reference already given as the advance on another of the business's orders? */
   async advanceRefUsed(producerId: string, utr: string, exceptOrderId: string): Promise<boolean> {
     return (await this.db.order.count({ where: { producerId, advanceRef: utr, id: { not: exceptOrderId } } })) > 0;

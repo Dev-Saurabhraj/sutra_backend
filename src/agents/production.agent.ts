@@ -1,3 +1,4 @@
+import { inr } from "../shared/money.js";
 import { shortDate } from "../shared/time.js";
 import type { PartnerCapacity } from "./deal-desk.js";
 import { Agent, type OrderStateT, type OrderUpdate } from "./order-state.js";
@@ -74,7 +75,10 @@ export class ProductionAgent extends Agent {
     // partners weave the BUYER's design on their own looms of the same kind: "Asharfi Buti" from "…Saree: Asharfi Buti"
     const design = o.product.name.includes(":") ? o.product.name.split(":").slice(1).join(":").trim() : o.product.name;
     const designHi = o.product.nameHi.includes(":") ? o.product.nameHi.split(":").slice(1).join(":").trim() : o.product.nameHi;
-    const kind = (await this.d.repo.catalog(s.producerId)).find((c) => c.id === o.product.id)?.category ?? o.product.name;
+    // the kind of piece, as the buyer named it ("Chanderi Silk-Cotton Saree"), and its plural for the note
+    const kind = o.product.name.split(":")[0]!.trim();
+    const kindHi = o.product.nameHi.split(":")[0]!.trim();
+    const many = (n: number) => (n === 1 || /s$/i.test(kind) ? kind : `${kind}s`);
     await this.d.repos.orders.update(o.id, { parentCode: group });
     for (const p of parts) {
       const code = `SUT-${await this.d.repos.counters.next("order", 1001)}`;
@@ -84,8 +88,8 @@ export class ProductionAgent extends Agent {
         quoteNote: `${group}: ${p.qty} of ${o.qty} for ${producer.businessName} (order ${o.code}), design "${design}"`,
       });
       await this.d.repos.orders.update(created.id, { parentCode: group });
-      const en = `${producer.businessName} asks you to weave ${p.qty} ${kind} (of their ${o.qty}) in their buyer's design "${design}", at ₹${p.unitCost}/pc by ${shortDate(by)}, for their order ${o.code}. Sutra planned it on your free looms.`;
-      const hi = `${producer.businessName} ने अपने ${o.qty} के ऑर्डर ${o.code} में से ${p.qty} ${kind} उनके ख़रीदार के डिज़ाइन "${designHi}" में ₹${p.unitCost}/पीस पर ${shortDate(by, "hi")} तक माँगे हैं। आपके ख़ाली लूम देखकर Sutra ने बाँटा।`;
+      const en = `${producer.businessName} asks you to weave ${p.qty} ${many(p.qty)} (of their ${o.qty}) in their buyer's design "${design}", at ${inr(p.unitCost)}/pc by ${shortDate(by)}, for their order ${o.code}. Sutra planned it on your free looms.`;
+      const hi = `${producer.businessName} ने अपने ${o.qty} के ऑर्डर ${o.code} में से ${p.qty} ${kindHi} उनके ख़रीदार के डिज़ाइन "${designHi}" में ${inr(p.unitCost)}/पीस पर ${shortDate(by, "hi")} तक माँगे हैं। आपके ख़ाली लूम देखकर Sutra ने बाँटा।`;
       await this.d.repos.orders.addMessage({ producerId: p.producerId, orderId: created.id, sender: "SUTRA", text: hi, textHi: hi, textEn: en });
       await this.d.repos.alerts.create({
         producerId: p.producerId, kind: "ORDER", route: `/order/${code}`,

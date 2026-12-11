@@ -103,6 +103,7 @@ export class OrderService {
         : ["माफ़ कीजिए, इस बार यह ऑर्डर नहीं ले पाएँगे।", "Sorry, we can't take this order this time."];
       await repos.orders.addMessage({ producerId, orderId: order.id, sender: "PRODUCER", text: hi, textHi: hi, textEn: en });
       await repos.alerts.markRead(producerId, undefined, "ORDER");
+      if (!accept) await this.withdrawDealAsks(repos, producer, order, "declined");
     });
     await this.bus?.publish("order.responded", { producerId, code, accepted: accept });
     return this.detail(producerId, code);
@@ -134,6 +135,7 @@ export class OrderService {
       const hi = `माल भेज दिया${via ? ` (${via})` : ""}। बिल साथ में है।`;
       const en = `Dispatched today${via ? ` via ${via}` : ""}. The invoice is attached to the order.`;
       await repos.orders.addMessage({ producerId, orderId: order.id, sender: "PRODUCER", text: hi, textHi: hi, textEn: en });
+      await this.withdrawDealAsks(repos, producer, order, "dispatched");
     });
     await this.bus?.publish("order.dispatched", { producerId, code });
     return this.detail(producerId, code);
@@ -241,6 +243,24 @@ export class OrderService {
     const labour = pieceRates.length ? pieceRates.reduce((a, b) => a + b, 0) / pieceRates.length : 0;
     const cost = unitCost(product.recipe, labour);
     return { rate: order.rate, cost, margin: margin(order.rate, cost.total), labourKnown: pieceRates.length > 0 };
+  }
+
+  /**
+   * AG2: once the main order of a deal is sent or turned down, the partner asks nobody answered are no longer
+   * needed: withdraw them, with a note in the partner's order chat, so no one weaves for an order that is gone.
+   */
+  private async withdrawDealAsks(repos: Repositories, producer: ProducerProfile, order: OrderRow, why: "dispatched" | "declined") {
+    if (!isDealMain(order)) return;
+    for (const ask of await repos.orders.openDealAsks(order.parentCode!, order.code)) {
+      await repos.orders.update(ask.id, { status: "DECLINED" });
+      const en = why === "dispatched"
+        ? `Withdrawn: ${producer.businessName} has already sent order ${order.code} to the buyer, so this part is no longer needed.`
+        : `Withdrawn: ${producer.businessName} turned down order ${order.code}, so this part is no longer needed.`;
+      const hi = why === "dispatched"
+        ? `वापस लिया: ${producer.businessName} ने ऑर्डर ${order.code} ख़रीदार को भेज दिया, यह हिस्सा अब नहीं चाहिए।`
+        : `वापस लिया: ${producer.businessName} ने ऑर्डर ${order.code} नहीं लिया, यह हिस्सा अब नहीं चाहिए।`;
+      await repos.orders.addMessage({ producerId: ask.producerId, orderId: ask.id, sender: "SUTRA", text: hi, textHi: hi, textEn: en });
+    }
   }
 
   private transition(order: OrderRow, action: OrderAction): OrderStatusKind {
