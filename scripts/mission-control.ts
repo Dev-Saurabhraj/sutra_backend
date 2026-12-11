@@ -11,7 +11,9 @@ import { PrismaClient } from "@prisma/client";
 const PORT = Number(process.env.MISSION_PORT ?? 4300);
 const HOST = process.env.MISSION_HOST ?? "127.0.0.1";
 const API = process.env.SUTRA_API ?? `http://localhost:${process.env.PORT ?? 4000}`;
-const PAGE = join(dirname(fileURLToPath(import.meta.url)), "..", "mission-control", "index.html");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "mission-control");
+const PAGE = join(ROOT, "index.html");
+const FONT_TYPES: Record<string, string> = { woff2: "font/woff2", css: "text/css; charset=utf-8", txt: "text/plain; charset=utf-8" };
 const db = new PrismaClient();
 // The soak test (another API on :4100) uses buyer phones +91960000xxxx on the same DB: keep that noise off the board.
 const SOAK = /^\+?91960000\d{4}$/;
@@ -153,6 +155,14 @@ createServer(async (req, res) => {
     if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
       return res.end(await readFile(PAGE));
+    }
+    // vendored fonts (no network needed at the venue); plain file names only, so no path can leave the folder
+    const font = url.pathname.match(/^\/fonts\/([A-Za-z0-9-]+)\.(woff2|css|txt)$/);
+    if (req.method === "GET" && font) {
+      const body = await readFile(join(ROOT, "fonts", `${font[1]}.${font[2]}`)).catch(() => null);
+      if (!body) return send(res, 404, { error: "not found" });
+      res.writeHead(200, { "content-type": FONT_TYPES[font[2]!]!, "cache-control": "public, max-age=86400" });
+      return res.end(body);
     }
     if (req.method === "GET" && url.pathname === "/api/bootstrap") {
       const ts = await threads();
