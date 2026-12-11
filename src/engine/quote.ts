@@ -109,8 +109,12 @@ export function quote(input: QuoteInput): Quote {
 function bookedLoad(open: OpenOrderLoad[], productId: string, machines: number) {
   let reservedSame = 0;
   let backlogMachineDays = 0;
+  // one product's finished stock is shared by its open orders, not counted again for each of them
+  const stockLeft = new Map<string, number>();
   for (const o of open) {
-    const fromStock = Math.min(o.qty, o.productStock);
+    const left = stockLeft.get(o.productId) ?? o.productStock;
+    const fromStock = Math.max(0, Math.min(o.qty, left));
+    stockLeft.set(o.productId, left - fromStock);
     if (o.productId === productId) reservedSame += fromStock;
     if (o.unitsPerMachinePerWeek > 0) backlogMachineDays += ((o.qty - fromStock) * 7) / o.unitsPerMachinePerWeek;
   }

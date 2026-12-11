@@ -53,7 +53,8 @@ export class ProductionAgent extends Agent {
     await this.log(
       s, "asked cluster",
       partners.length
-        ? `${producer.cluster!.name}: ${partners.length} makers can weave ${covered} of the ${gap} short by ${shortDate(wantedBy)} ` +
+        // offered, not chosen: the deal desk then takes the cheapest of them first (the buyer's offer names only those)
+        ? `${producer.cluster!.name}: ${partners.length} makers offered free looms for ${covered} of the ${gap} short by ${shortDate(wantedBy)}, cheapest used first ` +
             `(${partners.slice(0, 4).map((p) => `${p.maker} ${p.capacity}`).join(", ")}${partners.length > 4 ? ", …" : ""})` +
             (rest > 0 ? ` · our looms do the last ${rest} by ${shortDate(restQuote?.fullDate)}` : "")
         : `${producer.cluster!.name}: no other maker of ${item.category} has looms free by ${shortDate(wantedBy)}`,

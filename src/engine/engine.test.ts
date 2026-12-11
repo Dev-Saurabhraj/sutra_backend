@@ -96,6 +96,15 @@ describe("quote", () => {
     expect(busy.backlogDays).toBeGreaterThan(0);
     expect(busy.qtyByWanted).toBeLessThan(free.qtyByWanted);
   });
+
+  it("shares a product's stock among its open orders instead of counting it for each", () => {
+    const load = { productId: "p2", qty: 20, productStock: 30, unitsPerMachinePerWeek: 7 };
+    // 30 in stock: the first order takes 20, the second only the 10 left and must weave 10
+    const one = quote({ ...base, qty: 10, openOrders: [load] });
+    const two = quote({ ...base, qty: 10, openOrders: [load, load] });
+    expect(one.backlogDays).toBe(0);
+    expect(two.backlogDays).toBeCloseTo((10 * 7) / 7 / base.machines, 5);
+  });
 });
 
 describe("splitByCapacity", () => {

@@ -189,7 +189,8 @@ export function openingMove(target: number | null, options: DealOption[]): Move 
  *     P ≥ that option's current offer → ACCEPT at P.
  *     P ≥ concession(option, round + 1) → ACCEPT at P (better than what we'd counter with anyway).
  *     round ≥ MAX_ROUNDS (we already said "final") → WALK with best = floor.
- *     otherwise → COUNTER: round + 1, every option's offer = concession(option, round + 1), buyerLast = P, final = (round + 1 === MAX_ROUNDS).
+ *     otherwise → COUNTER: round + 1, every option's offer = max(concession(option, round + 1), P) (never below the buyer's own
+ *       price), buyerLast = P, final = (round + 1 === MAX_ROUNDS).
  * - QUESTION, or COUNTER with no price → COUNTER that repeats the current negotiation unchanged (final: round ≥ MAX_ROUNDS).
  */
 export function nextMove(n: Negotiation, reply: BuyerReply, options: DealOption[]): Move {
@@ -219,7 +220,8 @@ export function nextMove(n: Negotiation, reply: BuyerReply, options: DealOption[
   if (n.round >= MAX_ROUNDS) return { kind: "WALK", key: o.key, best: o.floor };
   const round = n.round + 1;
   const offers: Partial<Record<OptionKey, number>> = {};
-  for (const x of options) offers[x.key] = concession(x, round);
+  // never undercut the buyer: an option we would sell below their own price is offered at their price
+  for (const x of options) offers[x.key] = Math.max(concession(x, round), p);
   return { kind: "COUNTER", negotiation: { round, offers, buyerLast: p, status: "OPEN", agreed: null }, final: round === MAX_ROUNDS };
 }
 
@@ -339,7 +341,13 @@ export function offerText(n: Negotiation, options: DealOption[], ctx: DealContex
     n.round <= 1
       ? `Namaste ${ctx.buyer} 🙏 Thank you for your order: ${ctx.qty} × ${ctx.product}, wanted by ${day(ctx.wantedBy)}.`
       : `Thank you, ${ctx.buyer}. Our revised offer for ${ctx.qty} × ${ctx.product}:`;
-  const below = n.buyerLast !== null ? `We can't do ${inr(n.buyerLast)}/pc on this order, but here is what we can offer:` : "Here is what we can offer:";
+  const atTheirs = n.buyerLast !== null && shown.some((o) => n.offers[o.key]! <= n.buyerLast!);
+  const below =
+    n.buyerLast === null
+      ? "Here is what we can offer:"
+      : atTheirs
+        ? `${inr(n.buyerLast)}/pc works only with the later delivery. Here is what we can offer:`
+        : `We can't do ${inr(n.buyerLast)}/pc on this order, but here is what we can offer:`;
   const tail = [
     final ? "This is our best and final price." : null,
     shown.length > 1 ? `Reply ${shown.map((_, i) => i + 1).join(" or ")} to choose, or send your price. Order ${ctx.code}.` : `Reply OK to confirm, or send your price. Order ${ctx.code}.`,

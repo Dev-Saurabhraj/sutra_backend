@@ -219,12 +219,24 @@ describe("nextMove", () => {
     expect(nextMove(n1, { intent: "COUNTER", price: 3500, option: null }, opts)).toEqual({ kind: "ACCEPT", key: "WITH_CLUSTER", price: 3500 });
   });
 
+  it("never offers an option below the price the buyer just named", () => {
+    // the demo haggle: ₹3,200 is aimed at WITH_CLUSTER (3430); OWN_LATER's round-2 price (3040) would undercut the buyer
+    const m = nextMove(n1, { intent: "COUNTER", price: 3200, option: null }, opts);
+    if (m.kind !== "COUNTER") throw new Error("expected a counter");
+    expect(m.negotiation.offers).toEqual({ WITH_CLUSTER: 3380, OWN_LATER: 3200 });
+    for (const v of Object.values(m.negotiation.offers)) expect(v).toBeGreaterThanOrEqual(3200);
+    const text = offerText(m.negotiation, opts, CTX, false).en;
+    expect(text).not.toContain("can't do ₹3,200");
+    expect(text).toContain("₹3,200/pc works only with the later delivery");
+  });
+
   it("round 2 → round 3 is final; below the floor after final → walk", () => {
     const n2: Negotiation = { round: 2, offers: { WITH_CLUSTER: 3380, OWN_LATER: 3040 }, buyerLast: 2950, status: "OPEN", agreed: null };
     const m = nextMove(n2, { intent: "COUNTER", price: 3100, option: "WITH_CLUSTER" }, opts);
     expect(m).toEqual({
       kind: "COUNTER",
-      negotiation: { round: 3, offers: { WITH_CLUSTER: 3330, OWN_LATER: 3010 }, buyerLast: 3100, status: "OPEN", agreed: null },
+      // OWN_LATER's floor 3010 is below the buyer's own 3100: offered at their price, never under it
+      negotiation: { round: 3, offers: { WITH_CLUSTER: 3330, OWN_LATER: 3100 }, buyerLast: 3100, status: "OPEN", agreed: null },
       final: true,
     });
     if (m.kind !== "COUNTER") throw new Error("expected a counter");

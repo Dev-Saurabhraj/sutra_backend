@@ -56,7 +56,8 @@ export class QuoteService {
     for (const id of producerIds) downtimeBy.set(id, toDowntime(events.filter((e) => e.producerId === id), now));
     const badges = new Map<string, { ready: number; perWeek: number; slowWeek: boolean }>();
     for (const i of items) {
-      const reserved = loads.filter((l) => l.productId === i.productId).reduce((a, l) => a + Math.min(l.qty, l.productStock), 0);
+      // open orders of this product take from one shared stock (max(0, …) below caps it at what is there)
+      const reserved = loads.filter((l) => l.productId === i.productId).reduce((a, l) => a + l.qty, 0);
       const perDay = (i.machines * ALLOCATION * i.unitsPerMachinePerWeek) / 7;
       const downtime = downtimeBy.get(i.producerId) ?? [];
       const perWeek = weeklyCapacity(perDay, downtime, i.machines);
