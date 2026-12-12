@@ -212,6 +212,7 @@ async function main() {
 
   await rohitExtras();
   await marketExtras();
+  await rohitLabour();
 
   await db.counter.createMany({
     data: [{ key: "order", value: orderNo }, ...[...counters.entries()].map(([key, value]) => ({ key, value }))],
@@ -359,6 +360,42 @@ async function main() {
       await db.stockMovement.create({ data: { producerId: producer.id, productId: pr.id, kind: "SALE", qty: -qty, source: "SEED", createdAt: delivered } });
       if (viaSutra) await db.producer.update({ where: { id: producer.id }, data: { ordersDone: { increment: 1 } } });
     }
+  }
+
+  async function rohitLabour() {
+    const rohit = await db.producer.findUniqueOrThrow({ where: { slug: "rohit" } });
+    const ramesh = await db.worker.create({ data: { producerId: rohit.id, name: "Ramesh Prajapati", phone: "+919800000101", skill: "weaver", wageType: "DAILY", rate: 450, payCycle: "WEEKLY" } });
+    const sita = await db.worker.create({ data: { producerId: rohit.id, name: "Sita Bai", phone: "+919800000102", skill: "weaver", wageType: "DAILY", rate: 450, payCycle: "WEEKLY" } });
+    const geeta = await db.worker.create({ data: { producerId: rohit.id, name: "Geeta Koli", phone: "+919800000103", skill: "weaver", wageType: "PIECE", rate: 180, payCycle: "WEEKLY" } });
+    const mohan = await db.worker.create({ data: { producerId: rohit.id, name: "Mohan Das", phone: null, skill: "helper", wageType: "MONTHLY", rate: 9100, payCycle: "MONTHLY" } });
+
+    // Attendance for the week, plus today's marks so the labour screen shows who is present.
+    for (const w of [ramesh, sita]) {
+      for (let d = 5; d >= 1; d--) {
+        await db.workEntry.create({ data: { producerId: rohit.id, workerId: w.id, kind: "ATTENDANCE", date: istDate(daysAgo(d)), units: 1, rate: 450, amount: 450, source: "SEED" } });
+      }
+    }
+    await db.workEntry.create({ data: { producerId: rohit.id, workerId: ramesh.id, kind: "ATTENDANCE", date: istDate(daysAgo(0)), units: 1, rate: 450, amount: 450, source: "SEED" } });
+    await db.workEntry.create({ data: { producerId: rohit.id, workerId: sita.id, kind: "ATTENDANCE", date: istDate(daysAgo(0)), units: 0.5, rate: 450, amount: r2(450 * 0.5), source: "SEED" } });
+
+    // Piece worker: 4–5 pieces a day for the last week.
+    for (let d = 6; d >= 1; d--) {
+      const pieces = d % 2 === 0 ? 5 : 4;
+      await db.workEntry.create({ data: { producerId: rohit.id, workerId: geeta.id, kind: "PIECE", date: istDate(daysAgo(d)), units: pieces, rate: 180, amount: r2(pieces * 180), source: "SEED" } });
+    }
+
+    // Monthly helper on a day rate of 9100 / 26.
+    for (let d = 5; d >= 1; d--) {
+      await db.workEntry.create({ data: { producerId: rohit.id, workerId: mohan.id, kind: "ATTENDANCE", date: istDate(daysAgo(d)), units: 1, rate: 350, amount: 350, source: "SEED" } });
+    }
+
+    await db.workerPayment.createMany({
+      data: [
+        { producerId: rohit.id, workerId: ramesh.id, kind: "ADVANCE", amount: 1500, mode: "CASH", note: "Peshgi (advance)", paidAt: daysAgo(4) },
+        { producerId: rohit.id, workerId: ramesh.id, kind: "RECOVERY", amount: 500, mode: "CASH", note: "Advance adjusted", paidAt: daysAgo(2) },
+        { producerId: rohit.id, workerId: ramesh.id, kind: "WAGE", amount: 1300, mode: "CASH", note: "Weekly wages", paidAt: daysAgo(2) },
+      ],
+    });
   }
 
   async function rohitExtras() {
