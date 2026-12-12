@@ -109,7 +109,7 @@ main{display:grid;grid-template-columns:350px 1fr 350px;gap:18px;padding:16px 20
 footer{display:grid;grid-template-columns:1fr auto;gap:16px;padding:0 20px 14px;align-items:end}
 .ledger{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:6px 14px 6px 22px;position:relative;height:172px;overflow:hidden}
 .ledger:before{content:"";position:absolute;left:10px;top:0;bottom:0;width:4px;border-left:1.5px solid var(--sindoor);border-right:1.5px solid var(--sindoor)}
-.row{display:grid;grid-template-columns:62px 132px 150px 1fr auto;gap:10px;align-items:center;font-size:13.5px;padding:3px 0;border-bottom:1px solid var(--rule);animation:pop .26s ease-out;white-space:nowrap}
+.row{display:grid;grid-template-columns:74px 132px 150px 1fr auto;gap:10px;align-items:center;font-size:13.5px;padding:3px 0;border-bottom:1px solid var(--rule);animation:pop .26s ease-out;white-space:nowrap}
 .row .t{color:var(--inkSoft);font-variant-numeric:tabular-nums}
 .row .a{font-weight:600}
 .row .d{overflow:hidden;text-overflow:ellipsis;color:#374151}
@@ -236,6 +236,7 @@ const inr = (n) => "₹" + Number(n).toLocaleString("en-IN", {maximumFractionDig
 const num = (s) => Number(String(s).replace(/,/g, ""));
 const hhmm = (iso) => new Date(iso).toLocaleTimeString("en-IN", {hour:"2-digit", minute:"2-digit", hour12:false, timeZone:"Asia/Kolkata"});
 const hhmmss = (iso) => new Date(iso).toLocaleTimeString("en-IN", {hour12:false, timeZone:"Asia/Kolkata"});
+const recorded = (iso) => new Date(iso).toLocaleString("en-IN", {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit", hour12:false, timeZone:"Asia/Kolkata"});
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const agentOf = (name) => AG[name] ?? {key:"orch",icon:"•",name,hi:"",color:"#6B7280",pitch:440};
 function brainLabel(b){ if(!b) return null; if(b==="rules") return "rules"; return b.replace(/^ai:/,"").replace(/^groq\/(openai\/)?/,"groq · ").replace(/^claude-/,"claude "); }
@@ -333,11 +334,14 @@ function renderOrder(){
   if(!o&&S.pending){ box.innerHTML=`<div class="grow"><h1>New WhatsApp from a buyer…</h1><div class="sub">Sales is reading it and opening the order.</div></div><span class="stamp low">incoming</span>`; return; }
   if(!o){ box.innerHTML=`<div class="grow"><h1>No order yet</h1><div class="sub">Send a buyer message below, or pick an order above.</div></div>`; return; }
   const by=o.wantedBy?new Date(o.wantedBy).toLocaleDateString("en-IN",{day:"numeric",month:"short"}):"";
-  const stamp={QUOTED:["quoted","due"],CONFIRMED:["confirmed","ok"],IN_PRODUCTION:["on the looms","low"],DISPATCHED:["dispatched","ok"],DELIVERED:["delivered","ok"],DECLINED:["declined","crit"]}[o.status]??[o.status,"ink"];
   const done=!!S.saved||S.threads.find(t=>t.order===o.code)?.status==="DONE";
+  // An order stays DISPATCHED after the balance is settled: once the books are closed, say so on the card.
+  const settled=done&&["DISPATCHED","DELIVERED"].includes(o.status)&&[...(S.story.steps??[]),...S.steps].some(s=>s.action==="books closed"||s.action==="order closed");
+  const stamp=settled?["paid · closed","ok"]:{QUOTED:["quoted","due"],CONFIRMED:["confirmed","ok"],IN_PRODUCTION:["on the looms","low"],DISPATCHED:["dispatched","ok"],DELIVERED:["delivered","ok"],DECLINED:["declined","crit"]}[o.status]??[o.status,"ink"];
+  const rec=S.saved&&S.story.steps?.[0]?` · <i style="color:#6B7280;white-space:nowrap">recorded ${recorded(S.story.steps[0].at)}</i>`:"";
   const partners=o.partners?.length?` · <b>${o.partners.length}</b> cluster partner${o.partners.length>1?"s":""} (${o.partners.reduce((a,p)=>a+p.qty,0)} pcs)`:"";
   box.innerHTML=`<div class="grow"><h1>${esc(o.code)} · ${o.qty} × ${esc(o.product)}</h1>
-    <div class="sub"><b>${esc(o.buyer??"Buyer")}</b>${o.buyerCity?", "+esc(o.buyerCity):""}${by?` · wanted by <b>${by}</b>`:""} · ${inr(o.rate)}/pc · <b>${esc(o.maker)}</b>, ${o.looms} looms${partners}</div></div>
+    <div class="sub"><b>${esc(o.buyer??"Buyer")}</b>${o.buyerCity?", "+esc(o.buyerCity):""}${by?` · wanted by <b>${by}</b>`:""} · ${inr(o.rate)}/pc · <b>${esc(o.maker)}</b>, ${o.looms} looms${partners}${rec}</div></div>
     <span class="stamp ${stamp[1]}">${esc(stamp[0])}</span>
     ${done?`<button class="btn" id="replayBtn">▶ Replay</button>`:""}`;
   if(done) $("replayBtn").onclick=()=>replay();
@@ -380,7 +384,7 @@ function notify(a){
 function renderLedger(){
   const rows=S.steps.slice(-6).reverse();
   $("ledger").innerHTML=rows.length?rows.map(s=>{ const a=agentOf(s.agent), b=brainLabel(s.brain);
-    return `<div class="row"><span class="t">${hhmmss(s.at)}</span><span class="a" style="color:${a.color}">${a.icon} ${esc(a.name)}</span><span class="a">${esc(s.action)}</span><span class="d">${esc(s.detail)}</span>${b?`<span class="b ${b==="rules"?"":"ai"}">${esc(b)}</span>`:"<span></span>"}</div>`; }).join("")
+    return `<div class="row"><span class="t">${hhmmss(s.at)}<small>.${String(new Date(s.at).getMilliseconds()).padStart(3,"0")[0]}</small></span><span class="a" style="color:${a.color}">${a.icon} ${esc(a.name)}</span><span class="a">${esc(s.action)}</span><span class="d">${esc(s.detail)}</span>${b?`<span class="b ${b==="rules"?"":"ai"}">${esc(b)}</span>`:"<span></span>"}</div>`; }).join("")
     :`<div class="empty">The agents' journal appears here, line by line.</div>`;
 }
 function stageState(){
@@ -427,7 +431,7 @@ function parseDeal(){
   return {opts,buyer:[...new Set(buyer)],agreed,walked:find("walked away").length>0};
 }
 function renderHaggle(){
-  const box=$("haggle"); const d=parseDeal();
+  const box=$("haggle"); const d=parseDeal(); renderChips();
   if(!d||!Object.keys(d.opts).length){
     const plan=S.steps.filter(s=>s.action==="planned production").at(-1), price=S.steps.filter(s=>s.action==="checked price").at(-1), mat=S.steps.filter(s=>s.action==="checked materials").at(-1);
     box.innerHTML=`<h3>The plan <span class="hi">योजना</span></h3><div class="plan">${plan?`🏭 ${esc(plan.detail)}<br>`:""}${mat?`📦 ${esc(mat.detail)}<br>`:""}${price?`💰 ${esc(price.detail)}`:""}${!plan&&!price?'<span style="color:#6B7280">Production, Inventory and Finance plan the order in parallel.</span>':""}</div>`;
@@ -436,7 +440,7 @@ function renderHaggle(){
   const all=[...Object.values(d.opts).flatMap(o=>[o.cost,o.floor,...o.offers]),...d.buyer, d.agreed?.price].filter(Boolean);
   const lo=Math.min(...all)*0.96, hi=Math.max(...all)*1.03, W=560, X=(v)=>70+(v-lo)/(hi-lo)*(W-130);
   const names={WITH_CLUSTER:"With cluster partners",OWN_LATER:"Own looms only"};
-  let s=`<svg viewBox="0 0 ${W} ${Object.keys(d.opts).length*62+12}">`; let y=28;
+  let s=`<svg viewBox="0 0 ${W} ${Object.keys(d.opts).length*62+24}">`; let y=40;
   for(const [k,o] of Object.entries(d.opts)){
     const L=y+8; // the thread line of this option
     s+=`<text x="2" y="${y-12}" font-family="Inter" font-size="12" font-weight="600" fill="#1F2937">${names[k]} <tspan fill="#6B7280" font-weight="400">· ${esc(o.when)}</tspan></text>`;
@@ -449,7 +453,8 @@ function renderHaggle(){
     [...o.offers.map((v,i)=>({v,i}))].sort((a,b)=>a.v-b.v).forEach(({v,i})=>{ const x=X(v); row=(x-lastX<44)?row+1:0; lastX=x;
       s+=`<circle cx="${x}" cy="${L}" r="9" fill="#0F766E" stroke="#FFFDF9" stroke-width="1.5"/><text x="${x}" y="${L+4}" text-anchor="middle" font-family="Inter" font-size="10.5" font-weight="700" fill="#fff">${i+1}</text>`;
       s+=`<text x="${x}" y="${L+22+row*12}" text-anchor="middle" font-family="Inter" font-size="10.5" fill="#0F766E">${inr(v)}</text>`; });
-    if(d.agreed?.opt===k) s+=`<g transform="translate(${Math.min(X(d.agreed.price)+50,W-46)},${L-16}) rotate(-6)"><rect x="-44" y="-13" width="88" height="23" rx="3" fill="#FFFDF9" stroke="#0F766E" stroke-width="2.5"/><text y="3" text-anchor="middle" font-family="Inter" font-size="12" font-weight="800" fill="#0F766E">✓ ${inr(d.agreed.price)}</text></g>`;
+    // The agreed stamp sits above the thread line (clear of the offer beads and their labels), right of the row title.
+    if(d.agreed?.opt===k) s+=`<g transform="translate(${Math.min(Math.max(X(d.agreed.price),330),W-48)},${L-27}) rotate(-4)"><rect x="-44" y="-13" width="88" height="23" rx="3" fill="#FFFDF9" stroke="#0F766E" stroke-width="2.5"/><text y="3" text-anchor="middle" font-family="Inter" font-size="12" font-weight="800" fill="#0F766E">✓ ${inr(d.agreed.price)}</text></g>`;
     y+=62;
   }
   s+=`</svg>`;
@@ -460,11 +465,12 @@ function fmtDur(ms){ if(ms<0) ms=0; const s=Math.round(ms/1000); if(s<60) return
 function renderNums(){
   const st=S.steps, {done}=stageState();
   const t0=st[0]?.at, closed=st.some(s=>s.action==="order closed");
-  const end=closed?st.at(-1).at:(S.replaying?st.at(-1)?.at:new Date().toISOString());
+  const end=closed||S.replaying||S.saved?st.at(-1)?.at:new Date().toISOString();
   const taps=[2,3,6,7].filter(i=>done[i]).length;
   const ai=st.filter(s=>s.brain&&s.brain!=="rules").length, rules=st.filter(s=>s.brain==="rules").length;
   const wa=st.filter(s=>s.action==="whatsapp → buyer").length;
-  const n=[["key",t0?fmtDur(new Date(end)-new Date(t0)):"–", closed?"WhatsApp → paid":"since the WhatsApp"],["",st.length,"agent steps, all in the journal"],["",wa,"WhatsApps sent to the buyer"],
+  // A saved replay is a scripted test run (no one waited to pay or dispatch), so its clock is labelled as such.
+  const n=[["key",t0?fmtDur(new Date(end)-new Date(t0)):"–", S.saved?(closed?"WhatsApp → paid, scripted test run":"WhatsApp → last step, scripted test run"):closed?"WhatsApp → paid":"since the WhatsApp"],["",st.length,"agent steps, all in the journal"],["",wa,"WhatsApps sent to the buyer"],
     ["key",taps,"taps by Rohit (accept · money in · dispatch · settle)"],["",`${ai}<small style="font-size:14px;color:#6B7280"> / ${rules}</small>`,"messages read by AI / by rules"]];
   $("nums").innerHTML=n.map(([c,v,l])=>`<div class="num ${c}"><b>${v}</b><span>${l}</span></div>`).join("");
 }
@@ -500,7 +506,7 @@ async function focusSaved(name){
   if(S.saved!==name) return;
   S.focus=null; S.story=story; S.steps=[]; S.messages=[]; S.alerts=[]; S.seen=new Set();
   story.steps.forEach(s=>applyStep(s,false)); story.messages.forEach(applyMessage); story.alerts.forEach(a=>applyAlert(a,false));
-  renderAll(); history.replaceState(null,"",`?replay=${encodeURIComponent(name)}`);
+  renderAll(); setMode(); history.replaceState(null,"",`?replay=${encodeURIComponent(name)}`);
 }
 async function focusOrder(code,animateLast){
   S.replayToken++; S.replaying=false; S.pending=false; S.saved=null; setMode();
@@ -532,13 +538,14 @@ async function replay(){
 function setMode(){
   $("modeTxt").textContent=S.replaying?"replay":(S.connected?"live":"offline");
   $("livedot").className="dot"+(S.connected&&!S.replaying?" live":"");
-  $("modeStamp").innerHTML=S.replaying?'<span class="stamp low">replay</span>':S.connected?'<span class="stamp ok">live</span>':'<span class="stamp crit">offline</span>';
+  const rec=S.saved&&S.story?.steps?.[0]?` · ${esc(recorded(S.story.steps[0].at))}`:"";
+  $("modeStamp").innerHTML=S.replaying?`<span class="stamp low">replay${rec}</span>`:S.saved?`<span class="stamp low">recorded${rec}</span>`:S.connected?'<span class="stamp ok">live</span>':'<span class="stamp crit">offline</span>';
 }
 function setHealth(h){ $("brainTxt").textContent=h?.ok?(h.ai||"rules"):"API down"; $("brainTxt").style.color=h?.ok?"":"#B91C1C"; }
 
 function onEvent(e){
   if(e.type==="health") return setHealth(e.health);
-  if(e.type==="threads"){ const known=new Set(S.threads.map(t=>t.order)); S.threads=e.threads; renderTabs();
+  if(e.type==="threads"){ const known=new Set(S.threads.map(t=>t.order)); S.threads=e.threads; renderTabs(); if(S.story?.order&&!S.saved) renderOrder();
     const fresh=e.threads.find(t=>!known.has(t.order)&&t.status!=="DONE");
     if(fresh&&$("follow").checked&&fresh.order!==S.focus) queue.push(()=>focusOrder(fresh.order,true)), drain();
     return; }
@@ -555,7 +562,7 @@ function onEvent(e){
     return;
   }
   queue.push(async()=>{
-    if(e.type==="step"){ applyStep(e,true); await sleep(420); }
+    if(e.type==="step"){ applyStep(e,true); await sleep(420); if(e.action==="books closed"||e.action==="order closed") renderOrder(); }
     else if(e.type==="message") applyMessage(e);
     else if(e.type==="alert") applyAlert(e,true);
     renderBuyer(); renderOwner(); renderLedger(); renderStages(); renderHaggle(); renderNums();
@@ -571,8 +578,22 @@ function connect(){
 // ---------------------------------------------------------------- buyer box
 // The deal-desk lines are the ones confirmed end to end by `npm run deal:e2e` (docs/DEMO_SCRIPT.md, steps 2, 5 and 7).
 const PRESETS=[["Bulk + haggle","Need 400 cotton sarees by 30 Jan, best price 3000 per piece"],["Counter","Can you do 3200? need all by 30 Jan"],
-  ["Last price","3350 for option 1, last price"],["Advance paid",()=>`Advance paid, UTR ${utr()}`],["Balance paid",()=>`Goods received, balance paid UTR ${utr()}`],
+  ["Last price",()=>`${lastPrice()} for option 1, last price`],["Advance paid",()=>`Advance paid, UTR ${utr()}`],["Balance paid",()=>`Goods received, balance paid UTR ${utr()}`],
   ["Question","When will the goods be ready?"],["New order (no haggle)","Namaste, need 150 silk cotton sarees by 20 Jan please"],["Agree","ok done, go ahead"]];
+// The floor moves with the calendar (about ₹10 a day), so a fixed "last price" stops landing. Work it out from the
+// focused live order: at least ₹10 over the WITH_CLUSTER floor, about ₹30 under our latest offer, in steps of ₹10,
+// never below the floor and never above our offer, so the deal desk agrees on it.
+function lastPrice(){
+  const d=S.saved||S.replaying?null:parseDeal(), o=d?.opts.WITH_CLUSTER;
+  if(!o) return 3400;
+  const offer=o.offers.at(-1), floor=o.floor;
+  let p=Math.ceil(Math.max(floor+10, offer?offer-30:0)/10)*10;
+  if(offer&&p>offer) p=Math.max(Math.ceil(floor/10)*10, offer);
+  return p;
+}
+function renderChips(){
+  const c=$("chips")?.querySelector('.chip[data-i="2"]'); if(c) c.textContent=`Last price ${inr(lastPrice())}`;
+}
 function utr(){ return String(4e11+Math.floor(Math.random()*5.99e11)).slice(0,12); }
 async function sendBuyer(text){
   text=(text??$("text").value).trim(); if(!text) return;
