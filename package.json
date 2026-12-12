@@ -21,7 +21,8 @@
         "agents:e2e": "tsx --env-file-if-exists=.env scripts/agents-e2e.ts",
         "deal:e2e": "tsx --env-file-if-exists=.env scripts/deal-e2e.ts",
         "agents:soak": "tsx --env-file-if-exists=.env scripts/agents-soak.ts",
-        "mission": "tsx --env-file-if-exists=.env scripts/mission-control.ts"
+        "mission": "tsx --env-file-if-exists=.env scripts/mission-control.ts",
+        "tunnel": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tunnel.ps1"
     },
     "license": "UNLICENSED",
     "type": "module",
