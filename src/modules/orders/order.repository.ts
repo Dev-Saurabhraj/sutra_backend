@@ -1,6 +1,7 @@
 import type { MessageSender, OrderChannel, OrderStatus, Prisma } from "@prisma/client";
 import { num, type DbClient } from "../../core/db.js";
 import type { OpenOrderLoad } from "../../engine/quote.js";
+import { buyerText } from "../market/buyer-messages.js";
 
 const orderInclude = {
   product: { select: { id: true, name: true, nameHi: true, palette: true, imageUrl: true, price: true, stock: true, unitsPerMachinePerWeek: true } },
@@ -35,16 +36,21 @@ export class OrderRepository {
     });
   }
 
-  async list(producerId: string, statuses: OrderStatus[], take = 50): Promise<(OrderRow & { lastMessage: { text: string; textHi: string | null; sender: MessageSender } | null })[]> {
+  async list(producerId: string, statuses: OrderStatus[], take = 50): Promise<(OrderRow & { lastMessage: { text: string; textHi: string | null; textEn: string | null; sender: MessageSender } | null; agent: AgentMark | null })[]> {
     const rows = await this.db.order.findMany({
       where: { producerId, status: { in: statuses } },
       include: { ...orderInclude, messages: { orderBy: { createdAt: "desc" }, take: 1 } },
       orderBy: [{ updatedAt: "desc" }],
       take,
     });
+    // AG1: which of these orders Sutra's agents are looking after (the home page's AI desk shows only those)
+    const threads = rows.length
+      ? await this.db.agentThread.findMany({ where: { producerId, orderCode: { in: rows.map((o) => o.code) } }, select: { orderCode: true, status: true, waitingFor: true } })
+      : [];
+    const agentOf = new Map(threads.map((t) => [t.orderCode, { status: t.status, stage: t.waitingFor }]));
     return rows.map((o) => {
       const m = o.messages[0];
-      return { ...toRow(o), lastMessage: m ? { text: m.text, textHi: m.textHi, sender: m.sender } : null };
+      return { ...toRow(o), lastMessage: m ? { text: m.text, textHi: m.textHi, textEn: m.textEn, sender: m.sender } : null, agent: agentOf.get(o.code) ?? null };
     });
   }
 
@@ -57,13 +63,14 @@ export class OrderRepository {
   async listForBuyer(buyerId: string, take = 50) {
     const rows = await this.db.order.findMany({
       where: { buyerId },
-      include: { ...orderInclude, producer: { select: makerBrief }, messages: { orderBy: { createdAt: "desc" }, take: 1 } },
+      // owner-only notes never reach the buyer, not even as the list's preview line
+      include: { ...orderInclude, producer: { select: makerBrief }, messages: { where: { internal: false }, orderBy: { createdAt: "desc" }, take: 3 } },
       orderBy: { createdAt: "desc" },
       take,
     });
     return rows.map((o) => {
-      const m = o.messages[0];
-      return { ...toRow(o), maker: o.producer, lastMessage: m ? { text: m.textEn ?? m.text, sender: m.sender } : null };
+      const m = o.messages.find((x) => buyerText(x) !== null);
+      return { ...toRow(o), maker: o.producer, lastMessage: m ? { text: buyerText(m)!, sender: m.sender } : null };
     });
   }
 
@@ -72,13 +79,29 @@ export class OrderRepository {
     return o ? { ...toRow(o), maker: o.producer } : null;
   }
 
+  /** AG2: the deal the agents agreed on this order (owner-only: it holds the floor; never part of toRow / buyer views). */
+  async dealPlanOf(id: string): Promise<unknown> {
+    const o = await this.db.order.findUnique({ where: { id }, select: { dealPlan: true } });
+    return o?.dealPlan ?? null;
+  }
+
   /** Orders created together by one request split across makers. */
   async group(parentCode: string) {
-    return this.db.order.findMany({ where: { parentCode }, select: { code: true, qty: true, status: true, producer: { select: { businessName: true } } }, orderBy: { code: "asc" } });
+    return this.db.order.findMany({ where: { parentCode }, select: { code: true, qty: true, rate: true, status: true, producer: { select: { businessName: true } } }, orderBy: { code: "asc" } });
   }
 
   async update(id: string, data: Prisma.OrderUncheckedUpdateInput): Promise<void> {
     await this.db.order.update({ where: { id }, data });
+  }
+
+  /** AG2: partner asks of a deal still waiting for the partner's answer (not the main order itself). */
+  openDealAsks(parentCode: string, mainCode: string) {
+    return this.db.order.findMany({ where: { parentCode, status: "QUOTED", code: { not: mainCode } }, select: { id: true, code: true, producerId: true } });
+  }
+
+  /** Was this UPI reference already given as the advance on another of the business's orders? */
+  async advanceRefUsed(producerId: string, utr: string, exceptOrderId: string): Promise<boolean> {
+    return (await this.db.order.count({ where: { producerId, advanceRef: utr, id: { not: exceptOrderId } } })) > 0;
   }
 
   async producerOf(id: string): Promise<string> {
@@ -100,11 +123,18 @@ export class OrderRepository {
     return rows.map((o) => ({ productId: o.productId, qty: o.qty, productStock: o.product.stock, unitsPerMachinePerWeek: o.product.unitsPerMachinePerWeek }));
   }
 
+  /** The whole chat, owner-only notes included (the maker's view). */
   messages(orderId: string) {
     return this.db.message.findMany({ where: { orderId }, orderBy: { createdAt: "asc" } });
   }
 
-  addMessage(data: { producerId: string; orderId: string; sender: MessageSender; text: string; textHi: string | null; textEn: string | null }) {
+  /** The chat without owner-only notes (the buyer's view; buyerMessages() then picks what each row shows). */
+  buyerMessages(orderId: string) {
+    return this.db.message.findMany({ where: { orderId, internal: false }, orderBy: { createdAt: "asc" } });
+  }
+
+  /** internal = an owner-only note (the agents' plan with floor and margin): kept out of every buyer view. */
+  addMessage(data: { producerId: string; orderId: string; sender: MessageSender; text: string; textHi: string | null; textEn: string | null; internal?: boolean }) {
     return this.db.message.create({ data });
   }
 
@@ -121,6 +151,9 @@ export class OrderRepository {
       : null;
   }
 }
+
+/** An order Sutra's agents run: the thread's status (RUNNING · WAITING · DONE · FAILED) and the stage it waits in. */
+export type AgentMark = { status: string; stage: string | null };
 
 function toRow(o: OrderWithParts) {
   return {

@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sutra · Mission Control</title>
+<link href="/fonts/fonts.css" rel="stylesheet"><!-- vendored: works with the venue's network off -->
+<style>
+:root{
+  --sindoor:#B4441F;--sindoorDeep:#8F3416;--sindoorWash:#FBEDE7;--neel:#0F766E;--neelWash:#E6F4F2;
+  --haldi:#E9C46A;--haldiDark:#B7791F;--ink:#1F2937;--inkSoft:#6B7280;--rule:#E7E2DC;--paper:#FAF7F2;--card:#FFFDF9;--kumkum:#B91C1C;
+  --umber:#7C5C2E;
+  --serif:"Fraunces",Georgia,"Times New Roman",serif;--sans:"Inter","Segoe UI",system-ui,sans-serif;--deva:"Noto Sans Devanagari","Nirmala UI","Mangal","Kohinoor Devanagari",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-family:var(--sans);overflow:hidden}
+.hi{font-family:var(--deva);line-height:1.4}
+.thread{height:4px;background:repeating-linear-gradient(90deg,var(--sindoor) 0 28px,var(--haldi) 28px 40px,var(--neel) 40px 68px,var(--haldi) 68px 80px)}
+.app{display:grid;grid-template-rows:auto 4px 1fr auto;height:100vh}
+
+/* header */
+header{display:flex;align-items:center;gap:22px;padding:12px 24px;background:var(--card)}
+.brand{display:flex;align-items:baseline;gap:12px;white-space:nowrap}
+.brand b{font-family:var(--serif);font-size:30px;color:var(--sindoorDeep);letter-spacing:.2px}
+.brand .hi{font-size:26px;color:var(--sindoor)}
+.brand small{color:var(--inkSoft);font-size:14px}
+.tabs{display:flex;gap:8px;flex:1;overflow:hidden;justify-content:flex-end}
+.tab{border:1.5px solid var(--rule);background:var(--paper);border-radius:6px;padding:5px 10px;font:600 13px var(--sans);color:var(--ink);cursor:pointer;display:flex;gap:6px;align-items:center;white-space:nowrap}
+.tab.on{border-color:var(--sindoor);background:var(--sindoorWash)}
+.tab i{font-style:normal;font-size:11px;color:var(--inkSoft);font-weight:500}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--inkSoft);display:inline-block}
+.dot.live{background:var(--neel);box-shadow:0 0 0 0 rgba(15,118,110,.5);animation:breathe 1.6s infinite}
+@keyframes breathe{0%{box-shadow:0 0 0 0 rgba(15,118,110,.45)}70%{box-shadow:0 0 0 9px rgba(15,118,110,0)}100%{box-shadow:0 0 0 0 rgba(15,118,110,0)}}
+.status{display:flex;gap:14px;align-items:center;font-size:13px;color:var(--inkSoft);white-space:nowrap}
+.status b{color:var(--ink);font-weight:600}
+.clock{font-family:var(--serif);font-size:22px;color:var(--ink)}
+
+/* main */
+main{display:grid;grid-template-columns:350px 1fr 350px;gap:18px;padding:16px 20px 10px;min-height:0}
+.col{min-height:0;display:flex;flex-direction:column;gap:12px}
+
+/* phones */
+.phone{flex:1;min-height:0;border-radius:34px;background:#111;padding:10px;box-shadow:0 10px 30px rgba(31,41,55,.18);display:flex}
+.screen{flex:1;border-radius:26px;overflow:hidden;display:flex;flex-direction:column;position:relative;background:#ECE5DD}
+.screen .bar{display:flex;align-items:center;gap:10px;padding:14px 14px 10px;color:#fff}
+.screen .bar .av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-family:var(--serif)}
+.screen .bar b{font-size:15px;display:block}.screen .bar small{font-size:11px;opacity:.85}
+.chat{flex:1;overflow:hidden;padding:10px 10px 14px;display:flex;flex-direction:column;justify-content:flex-end;gap:7px}
+.msg{max-width:86%;padding:7px 10px 6px;border-radius:9px;font-size:13.5px;line-height:1.38;box-shadow:0 1px 1px rgba(0,0,0,.08);animation:pop .26s ease-out;word-wrap:break-word;white-space:pre-wrap}
+@keyframes pop{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
+.msg.me{align-self:flex-end;background:#DCF8C6}
+.msg.them{align-self:flex-start;background:#fff}
+.msg .who{font-size:11px;font-weight:600;margin-bottom:2px;display:block}
+.msg time{display:block;text-align:right;font-size:10px;color:var(--inkSoft);margin-top:2px}
+.upi{display:inline-block;margin:4px 0 1px;padding:5px 10px;border-radius:16px;background:var(--neel);color:#fff;font-weight:600;font-size:12px}
+.buyer .bar{background:#075E54}
+.owner .screen{background:var(--paper)}
+.owner .bar{background:var(--sindoorDeep)}
+.slip{background:var(--card);border:1px solid var(--rule);border-left:3px double var(--sindoor);border-radius:4px;padding:7px 10px;font-size:14px;animation:pop .26s ease-out;white-space:pre-wrap;word-wrap:break-word}
+.slip .who{font:600 11px var(--sans);color:var(--inkSoft);display:block;margin-bottom:2px;text-transform:uppercase;letter-spacing:.4px}
+.slip.bell{border-left-color:var(--haldiDark);background:#FFF8E6}
+.slip.mine{border-left-color:var(--neel);background:var(--neelWash)}
+.slip.buyer{border-left-color:var(--inkSoft)}
+.notif{position:absolute;left:10px;right:10px;top:-120px;background:#fff;border-radius:14px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.22);transition:top .28s ease-out;z-index:3;font-size:13.5px}
+.notif.show{top:58px}
+.notif b{display:block;font-size:12px;color:var(--sindoorDeep);margin-bottom:2px;font-family:var(--sans)}
+
+/* centre */
+.ordercard{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 18px;display:flex;align-items:center;gap:18px;box-shadow:inset 6px 0 0 -3px var(--sindoor)}
+.ordercard h1{margin:0;font:700 26px var(--serif);color:var(--ink)}
+.ordercard .sub{color:var(--inkSoft);font-size:14px;margin-top:2px}
+.ordercard .sub b{color:var(--ink)}
+.grow{flex:1}
+.btn{border:1.5px solid var(--sindoor);color:var(--sindoorDeep);background:var(--card);border-radius:8px;padding:7px 12px;font:600 13px var(--sans);cursor:pointer}
+.btn:hover{background:var(--sindoorWash)}
+.btn.solid{background:var(--sindoor);color:#fff}
+.stamp{display:inline-block;padding:4px 10px;border:2px solid currentColor;outline:1px solid currentColor;outline-offset:2px;border-radius:4px;font:700 13px var(--sans);letter-spacing:1px;text-transform:uppercase;transform:rotate(-4deg);white-space:nowrap}
+.stamp.ok{color:var(--neel)}.stamp.due{color:var(--sindoor)}.stamp.low{color:var(--haldiDark)}.stamp.crit{color:var(--kumkum)}.stamp.ink{color:var(--ink)}
+.loomwrap{flex:1;min-height:0;background:var(--card);border:1px solid var(--rule);border-radius:10px;position:relative;overflow:hidden}
+#loom{width:100%;height:100%;display:block}
+.base{fill:none;stroke:var(--rule);stroke-width:2.2;stroke-dasharray:2 5}
+.node circle.face{fill:var(--card);stroke-width:3}
+.node circle.spool{fill:none;stroke-width:6;stroke-dasharray:3 4;opacity:.35}
+.node.hot circle.spool{opacity:1;animation:spin 1.2s linear}
+.node.hot circle.face{animation:thunk .3s ease-out}
+@keyframes spin{to{stroke-dashoffset:-60}}
+@keyframes thunk{0%{transform:scale(1.12)}100%{transform:scale(1)}}
+.node circle.face{transform-box:fill-box;transform-origin:center}
+.node text{text-anchor:middle;pointer-events:none}
+.node .ic{font-size:42px;dominant-baseline:central}
+.node .nm{font:700 17px var(--serif);fill:var(--ink)}
+.node .nh{font:400 14px var(--deva);fill:var(--inkSoft)}
+.node .cap{font:600 13px var(--sans);opacity:0;transition:opacity .25s}
+.node.said .cap{opacity:1}
+.actor circle.face{fill:var(--paper);stroke:var(--inkSoft);stroke-width:1.5;stroke-dasharray:4 3}
+.brain{opacity:0;transition:opacity .25s}
+.brain.on{opacity:1}
+.brain rect{fill:#2b2b2b}.brain text{fill:#fff;font:600 11.5px var(--sans);text-anchor:middle}
+.legend{position:absolute;left:14px;top:10px;font-size:12px;color:var(--inkSoft);max-width:330px;line-height:1.35}
+.mode{position:absolute;right:14px;top:10px}
+.panelrow{display:grid;grid-template-columns:1.25fr 1fr;gap:12px}
+.panel{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:10px 14px}
+.panel h3{margin:0 0 4px;font:700 15px var(--serif);color:var(--sindoorDeep);display:flex;gap:8px;align-items:baseline}
+.panel h3 .hi{font-size:14px;font-weight:600;color:var(--sindoor)}
+#haggle svg,#stages svg{width:100%;display:block}
+.plan{font-size:13.5px;color:var(--ink);line-height:1.45}
+
+/* footer */
+footer{display:grid;grid-template-columns:1fr auto;gap:16px;padding:0 20px 14px;align-items:end}
+.ledger{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:6px 14px 6px 22px;position:relative;height:172px;overflow:hidden}
+.ledger:before{content:"";position:absolute;left:10px;top:0;bottom:0;width:4px;border-left:1.5px solid var(--sindoor);border-right:1.5px solid var(--sindoor)}
+.row{display:grid;grid-template-columns:74px 132px 150px 1fr auto;gap:10px;align-items:center;font-size:13.5px;padding:3px 0;border-bottom:1px solid var(--rule);animation:pop .26s ease-out;white-space:nowrap}
+.row .t{color:var(--inkSoft);font-variant-numeric:tabular-nums}
+.row .a{font-weight:600}
+.row .d{overflow:hidden;text-overflow:ellipsis;color:#374151}
+.row .b{font-size:11px;color:var(--inkSoft)}
+.row .b.ai{color:#fff;background:#2b2b2b;border-radius:4px;padding:1px 6px}
+.side{display:flex;flex-direction:column;gap:10px;width:640px}
+.nums{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.num{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:8px 10px}
+.num b{display:block;font:700 26px var(--serif);font-variant-numeric:tabular-nums;color:var(--ink)}
+.num span{font-size:11.5px;color:var(--inkSoft);line-height:1.25;display:block}
+.num.key b{color:var(--neel)}
+.compose{background:var(--card);border:1px dashed var(--inkSoft);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.compose.hide{display:none}
+.compose .in{display:flex;gap:6px}
+.compose select,.compose input{font:14px var(--sans);border:1px solid var(--rule);border-radius:6px;padding:6px 8px;background:#fff}
+.compose input{flex:1}
+.chips{display:flex;gap:5px;flex-wrap:wrap}
+.chip{font:12px var(--sans);border:1px solid var(--rule);background:var(--paper);border-radius:5px;padding:3px 7px;cursor:pointer}
+.chip:hover{border-color:var(--sindoor)}
+.hint{font-size:11px;color:var(--inkSoft)}
+.big{position:fixed;left:50%;top:46%;transform:translate(-50%,-50%) rotate(-6deg) scale(1.15);opacity:0;pointer-events:none;z-index:9;text-align:center;
+  padding:18px 34px;border:5px solid var(--neel);outline:2px solid var(--neel);outline-offset:5px;border-radius:10px;color:var(--neel);background:rgba(255,253,249,.94);transition:opacity .2s,transform .26s ease-out}
+.big.show{opacity:1;transform:translate(-50%,-50%) rotate(-6deg) scale(1)}
+.big b{display:block;font:700 46px var(--serif);letter-spacing:2px;text-transform:uppercase}
+.big .hi{font-size:34px;font-weight:600}
+.big small{display:block;font:600 18px var(--sans);margin-top:4px}
+.big.cut{border-color:var(--kumkum);outline-color:var(--kumkum);color:var(--kumkum)}
+.empty{color:var(--inkSoft);font-size:13px;text-align:center;margin:auto;padding:20px}
+@media (max-width:1500px){main{grid-template-columns:300px 1fr 300px}.side{width:540px}.num b{font-size:21px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand"><span class="hi">सूत्र</span><b>Sutra</b><small>Mission Control · the back office runs itself</small></div>
+    <div class="tabs" id="tabs"></div>
+    <div class="status">
+      <span><span class="dot" id="livedot"></span> <b id="modeTxt">connecting…</b></span>
+      <span>brain <b id="brainTxt">–</b></span>
+      <label style="cursor:pointer"><input type="checkbox" id="follow" checked> follow new orders</label>
+      <span class="clock" id="clock"></span>
+    </div>
+  </header>
+  <div class="thread"></div>
+  <main>
+    <section class="col buyer">
+      <div class="phone"><div class="screen">
+        <div class="bar"><div class="av" style="background:#fff;color:#075E54">K</div><div><b id="bizName">Kushwaha Handloom</b><small id="buyerName">buyer's WhatsApp</small></div></div>
+        <div class="chat" id="buyerChat"><div class="empty">Waiting for a buyer's WhatsApp…</div></div>
+      </div></div>
+    </section>
+
+    <section class="col">
+      <div class="ordercard" id="orderCard"><div class="grow"><h1>No order yet</h1><div class="sub">Send a buyer message below, or pick an order above.</div></div></div>
+      <div class="loomwrap">
+        <svg id="loom" viewBox="0 0 1000 520" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="legend">Each bead is one step an agent took. Numbers come from Rohit's own books; a model only reads the buyer's words.</div>
+        <div class="mode" id="modeStamp"></div>
+      </div>
+      <div class="panelrow">
+        <div class="panel" id="haggle"></div>
+        <div class="panel" id="stages"></div>
+      </div>
+    </section>
+
+    <section class="col owner">
+      <div class="phone"><div class="screen">
+        <div class="bar"><div class="av" style="background:var(--haldi);color:var(--sindoorDeep)">र</div><div><b class="hi">रोहित जी का फ़ोन</b><small>Sutra app · <span id="langTxt">हिंदी</span> (H to switch)</small></div></div>
+        <div class="notif" id="notif"></div>
+        <div class="chat" id="ownerChat"><div class="empty hi">आज का काम यहाँ दिखेगा</div></div>
+      </div></div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="ledger" id="ledger"></div>
+    <div class="side">
+      <div class="nums" id="nums"></div>
+      <div class="compose" id="compose">
+        <div class="in">
+          <select id="from"></select>
+          <input id="text" placeholder="Type as the buyer, e.g. Need 150 silk cotton sarees by 20 Jan" autocomplete="off">
+          <button class="btn solid" id="send">Send WhatsApp</button>
+        </div>
+        <div class="chips" id="chips"></div>
+        <div class="hint">Keys: <b>B</b> hide this box · <b>F</b> full screen · <b>H</b> Hindi/English · <b>R</b> replay this order · <b>S</b> sound</div>
+      </div>
+    </div>
+  </footer>
+</div>
+<div class="big" id="big"></div>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- data
+const AG = {
+  ORCHESTRATOR:{key:"orch",icon:"🧠",name:"Orchestrator",hi:"सूत्रधार",color:"#1F2937",pitch:392},
+  SALES:{key:"sales",icon:"💬",name:"Sales",hi:"बिक्री",color:"#0F766E",pitch:523},
+  PRODUCTION:{key:"production",icon:"🏭",name:"Production",hi:"कारखाना",color:"#B7791F",pitch:587},
+  INVENTORY:{key:"inventory",icon:"📦",name:"Inventory",hi:"भंडार",color:"#7C5C2E",pitch:659},
+  FINANCE:{key:"finance",icon:"💰",name:"Finance",hi:"हिसाब",color:"#B4441F",pitch:784},
+};
+const NODES = {
+  orch:{x:500,y:262,r:70,agent:"ORCHESTRATOR"}, sales:{x:300,y:140,r:54,agent:"SALES"}, production:{x:700,y:140,r:54,agent:"PRODUCTION"},
+  inventory:{x:300,y:392,r:54,agent:"INVENTORY"}, finance:{x:700,y:392,r:54,agent:"FINANCE"},
+  buyer:{x:62,y:262,r:40,actor:{icon:"🛍️",name:"Buyer",hi:"ख़रीदार"}}, owner:{x:938,y:262,r:40,actor:{icon:"📲",name:"Rohit",hi:"मालिक"}},
+  cluster:{x:905,y:70,r:34,actor:{icon:"🧵",name:"Cluster",hi:"बुनकर साथी"}}, suppliers:{x:100,y:468,r:34,actor:{icon:"🚚",name:"Suppliers",hi:"सप्लायर"}},
+  books:{x:900,y:468,r:34,actor:{icon:"📒",name:"Books",hi:"बही-खाता"}},
+};
+// threads between stations: [a, b, bend] (bend pulls the curve's middle up/down so threads cross like a weave)
+const EDGES = [["buyer","orch",0],["buyer","sales",-30],["buyer","production",-210],["buyer","finance",190],["orch","sales",20],["orch","production",20],
+  ["orch","inventory",-20],["orch","finance",-20],["orch","owner",0],["sales","owner",-200],["production","owner",30],["finance","owner",-30],["inventory","owner",200],
+  ["production","cluster",-10],["inventory","suppliers",10],["finance","books",10]];
+const STAGES = [["WhatsApp","व्हाट्सऐप"],["Plan","योजना"],["Accepted","मंज़ूर"],["Advance","एडवांस"],["Making","करघे पर"],["Ready","तैयार"],["Dispatched","रवाना"],["Paid","भुगतान"]];
+const OWNER_ACTIONS = new Set(["asked owner","ready to ship","advance claimed","payment claimed"]);
+
+const S = { replays:[], saved:null, focus:null, story:null, steps:[], messages:[], alerts:[], threads:[], seen:new Set(), lang:"hi", replaying:false, replayToken:0, sound:false, buyers:[] };
+
+// ---------------------------------------------------------------- helpers
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const inr = (n) => "₹" + Number(n).toLocaleString("en-IN", {maximumFractionDigits: 0});
+const num = (s) => Number(String(s).replace(/,/g, ""));
+const hhmm = (iso) => new Date(iso).toLocaleTimeString("en-IN", {hour:"2-digit", minute:"2-digit", hour12:false, timeZone:"Asia/Kolkata"});
+const hhmmss = (iso) => new Date(iso).toLocaleTimeString("en-IN", {hour12:false, timeZone:"Asia/Kolkata"});
+const recorded = (iso) => new Date(iso).toLocaleString("en-IN", {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit", hour12:false, timeZone:"Asia/Kolkata"});
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const agentOf = (name) => AG[name] ?? {key:"orch",icon:"•",name,hi:"",color:"#6B7280",pitch:440};
+function brainLabel(b){ if(!b) return null; if(b==="rules") return "rules"; return b.replace(/^ai:/,"").replace(/^groq\/(openai\/)?/,"groq · ").replace(/^claude-/,"claude "); }
+
+// ---------------------------------------------------------------- loom (svg)
+const SVGNS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent){ const e=document.createElementNS(SVGNS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); if(parent) parent.appendChild(e); return e; }
+function edgeD(a,b,bend){ const A=NODES[a],B=NODES[b]; const mx=(A.x+B.x)/2, my=(A.y+B.y)/2+bend; return `M${A.x},${A.y} Q${mx},${my} ${B.x},${B.y}`; }
+const paths = {};
+function buildLoom(){
+  const svg=$("loom"); svg.innerHTML="";
+  const gEdges=el("g",{},svg); S.fx=el("g",{},svg); const gNodes=el("g",{},svg);
+  for(const [a,b,bend] of EDGES){ paths[a+"|"+b]=el("path",{d:edgeD(a,b,bend),class:"base"},gEdges); }
+  for(const [k,n] of Object.entries(NODES)){
+    const g=el("g",{class:"node"+(n.actor?" actor":""),id:"n-"+k},gNodes);
+    const meta=n.actor ?? agentOf(n.agent); const color=n.actor?"#6B7280":meta.color;
+    el("circle",{cx:n.x,cy:n.y,r:n.r+9,class:"spool",stroke:color},g);
+    el("circle",{cx:n.x,cy:n.y,r:n.r,class:"face",stroke:color},g);
+    const ic=el("text",{x:n.x,y:n.y,class:"ic"},g); ic.textContent=meta.icon; if(n.actor) ic.setAttribute("style","font-size:26px");
+    const below = n.y > 420 ? -1 : 1;
+    const ly = below>0 ? n.y+n.r+26 : n.y-n.r-36;
+    const nm=el("text",{x:n.x,y:ly,class:"nm"},g); nm.textContent=meta.name; if(n.actor) nm.setAttribute("style","font-size:14px");
+    const nh=el("text",{x:n.x,y:ly+18,class:"nh"},g); nh.textContent=meta.hi;
+    if(!n.actor){ const cap=el("text",{x:n.x,y:ly+38,class:"cap",fill:color,id:"cap-"+k},g); cap.textContent=""; }
+    if(!n.actor){ const br=el("g",{class:"brain",id:"br-"+k},g); el("rect",{x:n.x-80,y:n.y-n.r-42,width:160,height:22,rx:5},br); const t=el("text",{x:n.x,y:n.y-n.r-26},br); t.textContent=""; }
+  }
+}
+function pathFor(a,b){ if(paths[a+"|"+b]) return {p:paths[a+"|"+b],rev:false}; if(paths[b+"|"+a]) return {p:paths[b+"|"+a],rev:true}; return null; }
+function bead(a,b,color,delay=0){
+  const f=pathFor(a,b); if(!f) return;
+  setTimeout(()=>{
+    const L=f.p.getTotalLength();
+    const trail=el("path",{d:f.p.getAttribute("d"),fill:"none",stroke:color,"stroke-width":3.2,"stroke-linecap":"round","stroke-dasharray":`${L}`,"stroke-dashoffset":`${f.rev?-L:L}`},S.fx);
+    const dot=el("circle",{r:8,fill:color,stroke:"#FFFDF9","stroke-width":2.5},S.fx);
+    const t0=performance.now(), dur=950;
+    (function frame(now){
+      const t=Math.min(1,(now-t0)/dur), e=1-Math.pow(1-t,3), d=f.rev?L*(1-e):L*e;
+      const pt=f.p.getPointAtLength(d); dot.setAttribute("cx",pt.x); dot.setAttribute("cy",pt.y);
+      trail.setAttribute("stroke-dashoffset", f.rev ? -(L-L*e) : L-L*e);
+      if(t<1) requestAnimationFrame(frame); else { dot.remove(); trail.style.transition="opacity 1.4s"; trail.style.opacity="0"; setTimeout(()=>trail.remove(),1500); pulse(b); }
+    })(t0);
+  },delay);
+}
+const timers={};
+function pulse(k){ const g=$("n-"+k); if(!g) return; g.classList.remove("hot"); void g.getBBox(); g.classList.add("hot"); clearTimeout(timers["h"+k]); timers["h"+k]=setTimeout(()=>g.classList.remove("hot"),1300); }
+function say(k,text,brain){
+  const g=$("n-"+k), cap=$("cap-"+k); if(!g||!cap) return;
+  cap.textContent=text.length>30?text.slice(0,29)+"…":text; g.classList.add("said");
+  clearTimeout(timers["s"+k]); timers["s"+k]=setTimeout(()=>g.classList.remove("said"),4200);
+  const br=$("br-"+k); if(br && brain){ br.querySelector("text").textContent=(brain==="rules"?"⚙ rules":"read by "+brain); br.classList.add("on"); clearTimeout(timers["b"+k]); timers["b"+k]=setTimeout(()=>br.classList.remove("on"),3600); }
+}
+function routeOf(s){
+  const a=agentOf(s.agent).key, act=s.action;
+  if(act==="new WhatsApp") return [["buyer","orch"],["orch","sales"]];
+  if(act==="read WhatsApp"||act==="read reply") return [["buyer","sales"]];
+  if(act==="whatsapp → buyer") return [[a==="orch"?"orch":a,"buyer"]];
+  if(OWNER_ACTIONS.has(act)) return [[a,"owner"]];
+  if(act==="asked cluster") return [["production","cluster"],["cluster","production"]];
+  if(act==="shared work") return [["production","cluster"]];
+  if(a==="inventory" && /order/.test(act)) return [["inventory","suppliers"]];
+  if(["invoiced","books closed","e-way bill"].includes(act)) return [["finance","books"]];
+  if(a==="orch") return act==="order closed"?[["orch","owner"]]:[];
+  return [["orch",a]];
+}
+function animateStep(s){
+  const meta=agentOf(s.agent), route=routeOf(s);
+  route.forEach(([x,y],i)=>bead(x,y,meta.color,i*700));
+  if(!route.length) pulse(meta.key);
+  say(meta.key, s.action, brainLabel(s.brain));
+  tone(meta.pitch);
+  if(s.action==="deal agreed"){ const m=s.detail.match(/×\s*₹([\d,.]+)/); bigStamp("सौदा पक्का","Deal agreed",m?`${inr(num(m[1]))} per piece · never below the floor`:"",false); }
+  if(s.action==="walked away") bigStamp("सौदा नहीं","Walked away","the price went below the floor",true);
+  if(s.action==="order closed") bigStamp("हिसाब बंद","Order closed","WhatsApp to payment",false);
+}
+function bigStamp(hi,en,sub,cut){ const b=$("big"); b.className="big"+(cut?" cut":""); b.innerHTML=`<span class="hi">${esc(hi)}</span><b>${esc(en)}</b><small>${esc(sub)}</small>`; requestAnimationFrame(()=>b.classList.add("show")); clearTimeout(timers.big); timers.big=setTimeout(()=>b.classList.remove("show"),2600); }
+
+// ---------------------------------------------------------------- sound (off by default; S)
+let actx=null;
+function tone(f){ if(!S.sound) return; try{ actx=actx||new AudioContext(); const o=actx.createOscillator(), g=actx.createGain(); o.type="triangle"; o.frequency.value=f; g.gain.setValueAtTime(.0001,actx.currentTime); g.gain.exponentialRampToValueAtTime(.12,actx.currentTime+.01); g.gain.exponentialRampToValueAtTime(.0001,actx.currentTime+.45); o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime+.5);}catch{} }
+
+// ---------------------------------------------------------------- panels
+function renderTabs(){
+  const box=$("tabs"); const ts=S.threads.slice(0,7);
+  box.innerHTML=ts.map(t=>{
+    const st=t.status==="DONE"?"closed":t.waitingFor?("waits: "+t.waitingFor.toLowerCase().replace(/_/g," ")):t.status.toLowerCase();
+    return `<button class="tab${t.order===S.focus?" on":""}" data-o="${esc(t.order)}"><span class="dot${t.status==="DONE"?"":" live"}"></span>${esc(t.order)} <i>${esc(st)}</i></button>`;
+  }).join("");
+  const live=new Set(ts.map(t=>t.order));
+  box.innerHTML+=S.replays.filter(r=>!live.has(r.name)).map(r=>`<button class="tab${S.saved===r.name?" on":""}" data-r="${esc(r.name)}" title="${esc(r.title)}">▶ ${esc(r.name)} <i>saved replay</i></button>`).join("");
+  box.querySelectorAll(".tab[data-o]").forEach(b=>b.onclick=()=>focusOrder(b.dataset.o,false));
+  box.querySelectorAll(".tab[data-r]").forEach(b=>b.onclick=()=>focusSaved(b.dataset.r));
+}
+function renderOrder(){
+  const o=S.story?.order, box=$("orderCard");
+  if(!o&&S.pending){ box.innerHTML=`<div class="grow"><h1>New WhatsApp from a buyer…</h1><div class="sub">Sales is reading it and opening the order.</div></div><span class="stamp low">incoming</span>`; return; }
+  if(!o){ box.innerHTML=`<div class="grow"><h1>No order yet</h1><div class="sub">Send a buyer message below, or pick an order above.</div></div>`; return; }
+  const by=o.wantedBy?new Date(o.wantedBy).toLocaleDateString("en-IN",{day:"numeric",month:"short"}):"";
+  const done=!!S.saved||S.threads.find(t=>t.order===o.code)?.status==="DONE";
+  // An order stays DISPATCHED after the balance is settled: once the books are closed, say so on the card.
+  const settled=done&&["DISPATCHED","DELIVERED"].includes(o.status)&&[...(S.story.steps??[]),...S.steps].some(s=>s.action==="books closed"||s.action==="order closed");
+  const stamp=settled?["paid · closed","ok"]:{QUOTED:["quoted","due"],CONFIRMED:["confirmed","ok"],IN_PRODUCTION:["on the looms","low"],DISPATCHED:["dispatched","ok"],DELIVERED:["delivered","ok"],DECLINED:["declined","crit"]}[o.status]??[o.status,"ink"];
+  const rec=S.saved&&S.story.steps?.[0]?` · <i style="color:#6B7280;white-space:nowrap">recorded ${recorded(S.story.steps[0].at)}</i>`:"";
+  const partners=o.partners?.length?` · <b>${o.partners.length}</b> cluster partner${o.partners.length>1?"s":""} (${o.partners.reduce((a,p)=>a+p.qty,0)} pcs)`:"";
+  box.innerHTML=`<div class="grow"><h1>${esc(o.code)} · ${o.qty} × ${esc(o.product)}</h1>
+    <div class="sub"><b>${esc(o.buyer??"Buyer")}</b>${o.buyerCity?", "+esc(o.buyerCity):""}${by?` · wanted by <b>${by}</b>`:""} · ${inr(o.rate)}/pc · <b>${esc(o.maker)}</b>, ${o.looms} looms${partners}${rec}</div></div>
+    <span class="stamp ${stamp[1]}">${esc(stamp[0])}</span>
+    ${done?`<button class="btn" id="replayBtn">▶ Replay</button>`:""}`;
+  if(done) $("replayBtn").onclick=()=>replay();
+  $("buyerName").textContent=(o.buyer??"buyer")+"'s WhatsApp";
+  $("bizName").textContent=o.maker;
+}
+// The journal keeps the first 160 characters of each WhatsApp, so a UPI link can be cut mid-amount: trust the link's
+// amount only when it is complete (am=1234.00), else use the last ₹ figure written before the link.
+function linkify(text,cut){
+  const before=text.split("upi://")[0], amounts=[...before.matchAll(/₹([\d,]+(?:\.\d+)?)/g)];
+  return esc(text).replace(/upi:\/\/pay\?\S*/g,(u)=>{ const am=u.match(/am=(\d+\.\d{2})(?:&|$)/); const v=am?num(am[1]):amounts.length?num(amounts.at(-1)[1]):null;
+    return `<span class="upi">Pay ${v?inr(v)+" ":""}by UPI ›</span>`; }) + (cut&&!/upi:\/\//.test(text)?"…":"");
+}
+function renderBuyer(){
+  const items=[...S.messages.filter(m=>m.sender==="BUYER").map(m=>({at:m.at,me:true,text:m.en||m.text})),
+    ...S.steps.filter(s=>s.action==="whatsapp → buyer").map(s=>({at:s.at,me:false,text:s.detail,agent:s.agent,cut:s.detail.length>=158}))].sort((a,b)=>a.at.localeCompare(b.at));
+  const box=$("buyerChat");
+  if(!items.length){ box.innerHTML=`<div class="empty">Waiting for a buyer's WhatsApp…</div>`; return; }
+  box.innerHTML=items.slice(-14).map(m=>{
+    const a=m.agent?agentOf(m.agent):null;
+    return `<div class="msg ${m.me?"me":"them"}">${a?`<span class="who" style="color:${a.color}">${a.icon} ${esc(a.name)} agent</span>`:""}${linkify(m.text,m.cut)}<time>${hhmm(m.at)}${m.me?" ✓✓":""}</time></div>`;
+  }).join("");
+}
+function renderOwner(){
+  const hi=S.lang==="hi";
+  const items=[...S.messages.map(m=>({at:m.at,kind:m.sender,text:hi?(m.hi||m.text):(m.en||m.text)})),
+    ...S.alerts.map(a=>({at:a.at,kind:"ALERT",text:hi?a.titleHi:a.title}))].sort((a,b)=>a.at.localeCompare(b.at));
+  const box=$("ownerChat");
+  if(!items.length){ box.innerHTML=`<div class="empty hi">आज का काम यहाँ दिखेगा</div>`; return; }
+  const who={SUTRA:hi?"🤖 सूत्र":"🤖 Sutra",PRODUCER:hi?"आपकी ओर से भेजा":"Sent for you",BUYER:hi?"ख़रीदार (अंग्रेज़ी से अनुवाद)":"Buyer wrote",ALERT:hi?"🔔 सूचना":"🔔 Alert"};
+  const cls={SUTRA:"",PRODUCER:"mine",BUYER:"buyer",ALERT:"bell"};
+  box.innerHTML=items.slice(-10).map(m=>`<div class="slip ${cls[m.kind]} ${hi?"hi":""}"><span class="who">${who[m.kind]} · ${hhmm(m.at)}</span>${linkify(m.text,false)}</div>`).join("");
+  $("langTxt").textContent=hi?"हिंदी":"English";
+}
+function notify(a){
+  const n=$("notif"), hi=S.lang==="hi";
+  n.innerHTML=`<b>SUTRA · ${hi?"अभी":"now"}</b><span class="${hi?"hi":""}">${esc(hi?a.titleHi:a.title)}</span>`;
+  n.classList.add("show"); clearTimeout(timers.n); timers.n=setTimeout(()=>n.classList.remove("show"),4200);
+}
+function renderLedger(){
+  const rows=S.steps.slice(-6).reverse();
+  $("ledger").innerHTML=rows.length?rows.map(s=>{ const a=agentOf(s.agent), b=brainLabel(s.brain);
+    return `<div class="row"><span class="t">${hhmmss(s.at)}<small>.${String(new Date(s.at).getMilliseconds()).padStart(3,"0")[0]}</small></span><span class="a" style="color:${a.color}">${a.icon} ${esc(a.name)}</span><span class="a">${esc(s.action)}</span><span class="d">${esc(s.detail)}</span>${b?`<span class="b ${b==="rules"?"":"ai"}">${esc(b)}</span>`:"<span></span>"}</div>`; }).join("")
+    :`<div class="empty">The agents' journal appears here, line by line.</div>`;
+}
+function stageState(){
+  const has=(...acts)=>S.steps.some(s=>acts.includes(s.action));
+  const o=S.replaying?null:S.story?.order; // a replay shows only what has happened so far
+  const done=[S.steps.length>0, has("asked owner"), has("asked advance","no advance","shared work")||!!o&&o.status!=="QUOTED"&&o.status!=="DECLINED",
+    has("production on"), has("production on")||has("ready to ship"), has("ready to ship"), has("invoiced")||!!o?.dispatchedAt, has("books closed","order closed")];
+  for(let i=done.length-1;i>0;i--) if(done[i]) for(let j=0;j<i;j++) done[j]=true;
+  return {done, cut:has("walked away","owner declined the order")||o?.status==="DECLINED"};
+}
+function renderStages(){
+  const {done,cut}=stageState(); const W=560,y=46, x0=38, step=(W-2*x0+40)/(STAGES.length-1);
+  let cur=done.indexOf(false); if(cur<0) cur=STAGES.length;
+  let s=`<svg viewBox="0 0 ${W+40} 96">`;
+  s+=`<line x1="${x0}" y1="${y}" x2="${x0+step*(STAGES.length-1)}" y2="${y}" stroke="#E7E2DC" stroke-width="3" stroke-dasharray="3 5"/>`;
+  const last=Math.max(0,Math.min(cur,STAGES.length)-1);
+  if(done[0]) s+=`<line x1="${x0}" y1="${y}" x2="${x0+step*last}" y2="${y}" stroke="${cut?"#B91C1C":"#B4441F"}" stroke-width="5" stroke-linecap="round"/>`;
+  STAGES.forEach(([en,hi],i)=>{ const x=x0+step*i, d=done[i];
+    s+=`<circle cx="${x}" cy="${y}" r="${d?8:6}" fill="${d?"#0F766E":"#FFFDF9"}" stroke="${d?"#0F766E":"#9CA3AF"}" stroke-width="2"/>`;
+    s+=`<text x="${x}" y="${y-16}" text-anchor="middle" font-family="Noto Sans Devanagari,sans-serif" font-size="13" fill="${d?"#1F2937":"#9CA3AF"}">${hi}</text>`;
+    s+=`<text x="${x}" y="${y+28}" text-anchor="middle" font-family="Inter,sans-serif" font-size="11.5" font-weight="600" fill="${d?"#1F2937":"#9CA3AF"}">${en}</text>`;
+  });
+  if(cut) s+=`<text x="${x0+step*last+18}" y="${y+5}" font-size="20" fill="#B91C1C">✂</text>`;
+  else if(cur<STAGES.length && done[0]) s+=`<path transform="translate(${x0+step*cur},${y})" d="M-15,0 Q0,-9 15,0 Q0,9 -15,0Z" fill="#E9C46A" stroke="#8F3416" stroke-width="1.5"><animateTransform attributeName="transform" additive="sum" type="translate" values="-4 0;4 0;-4 0" dur="1.4s" repeatCount="indefinite"/></path>`;
+  s+=`</svg>`;
+  $("stages").innerHTML=`<h3>Order thread <span class="hi">ऑर्डर का धागा</span></h3>${s}`;
+}
+function parseDeal(){
+  const find=(a)=>S.steps.filter(s=>s.action===a);
+  const priced=find("priced options").at(-1); if(!priced) return null;
+  const opts={};
+  for(const m of priced.detail.matchAll(/(WITH_CLUSTER|OWN_LATER):\s*([^,·]*?),\s*cost ₹([\d,.]+)\/pc → floor ₹([\d,.]+), ask ₹([\d,.]+)/g))
+    opts[m[1]]={when:m[2].trim(),cost:num(m[3]),floor:num(m[4]),offers:[]};
+  for(const s of S.steps) if(s.action==="offered deal"||s.action==="countered"){
+    for(const m of s.detail.matchAll(/(WITH_CLUSTER|OWN_LATER) ₹([\d,.]+)/g)) opts[m[1]]?.offers.push(num(m[2]));
+  }
+  const buyer=[];
+  const first=S.messages.find(m=>m.sender==="BUYER");
+  const tgt=first&&(first.en||first.text).match(/(?:price|rate|@|at)\s*(?:of\s*)?₹?\s*(\d{3,6})/i); if(tgt) buyer.push(num(tgt[1]));
+  for(const s of S.steps){ if(s.action==="countered"){ const m=s.detail.match(/buyer ₹([\d,.]+)/); if(m) buyer.push(num(m[1])); }
+    if(s.action==="read reply"){ const m=s.detail.match(/counter ₹([\d,.]+)/); if(m) buyer.push(num(m[1])); } }
+  const ag=find("deal agreed").at(-1); let agreed=null;
+  if(ag){ const m=ag.detail.match(/^(WITH_CLUSTER|OWN_LATER):.*?×\s*₹([\d,.]+)/); if(m) agreed={opt:m[1],price:num(m[2])}; }
+  return {opts,buyer:[...new Set(buyer)],agreed,walked:find("walked away").length>0};
+}
+function renderHaggle(){
+  const box=$("haggle"); const d=parseDeal(); renderChips();
+  if(!d||!Object.keys(d.opts).length){
+    const plan=S.steps.filter(s=>s.action==="planned production").at(-1), price=S.steps.filter(s=>s.action==="checked price").at(-1), mat=S.steps.filter(s=>s.action==="checked materials").at(-1);
+    box.innerHTML=`<h3>The plan <span class="hi">योजना</span></h3><div class="plan">${plan?`🏭 ${esc(plan.detail)}<br>`:""}${mat?`📦 ${esc(mat.detail)}<br>`:""}${price?`💰 ${esc(price.detail)}`:""}${!plan&&!price?'<span style="color:#6B7280">Production, Inventory and Finance plan the order in parallel.</span>':""}</div>`;
+    return;
+  }
+  const all=[...Object.values(d.opts).flatMap(o=>[o.cost,o.floor,...o.offers]),...d.buyer, d.agreed?.price].filter(Boolean);
+  const lo=Math.min(...all)*0.96, hi=Math.max(...all)*1.03, W=560, X=(v)=>70+(v-lo)/(hi-lo)*(W-130);
+  const names={WITH_CLUSTER:"With cluster partners",OWN_LATER:"Own looms only"};
+  let s=`<svg viewBox="0 0 ${W} ${Object.keys(d.opts).length*62+24}">`; let y=40;
+  for(const [k,o] of Object.entries(d.opts)){
+    const L=y+8; // the thread line of this option
+    s+=`<text x="2" y="${y-12}" font-family="Inter" font-size="12" font-weight="600" fill="#1F2937">${names[k]} <tspan fill="#6B7280" font-weight="400">· ${esc(o.when)}</tspan></text>`;
+    s+=`<line x1="${X(lo)}" y1="${L}" x2="${X(hi)}" y2="${L}" stroke="#E7E2DC" stroke-width="3"/>`;
+    s+=`<rect x="${X(lo)}" y="${L-3}" width="${X(o.floor)-X(lo)}" height="6" fill="#B91C1C" opacity=".12"/>`;
+    s+=`<line x1="${X(o.cost)}" y1="${L-7}" x2="${X(o.cost)}" y2="${L+7}" stroke="#6B7280" stroke-width="1.5"/><text x="${X(o.cost)-4}" y="${L+22}" text-anchor="end" font-family="Inter" font-size="10.5" fill="#6B7280">cost ${inr(o.cost)}</text>`;
+    s+=`<line x1="${X(o.floor)}" y1="${L-13}" x2="${X(o.floor)}" y2="${L+13}" stroke="#B91C1C" stroke-width="3"/><text x="${X(o.floor)-5}" y="${L-6}" text-anchor="end" font-family="Inter" font-size="10.5" font-weight="600" fill="#B91C1C">floor ${inr(o.floor)}</text>`;
+    d.buyer.forEach((v)=>{ s+=`<path transform="translate(${X(v)},${L})" d="M0,-8 L8,0 L0,8 L-8,0Z" fill="#B4441F" stroke="#FFFDF9" stroke-width="1.5"/>`; });
+    let lastX=-99, row=0;
+    [...o.offers.map((v,i)=>({v,i}))].sort((a,b)=>a.v-b.v).forEach(({v,i})=>{ const x=X(v); row=(x-lastX<44)?row+1:0; lastX=x;
+      s+=`<circle cx="${x}" cy="${L}" r="9" fill="#0F766E" stroke="#FFFDF9" stroke-width="1.5"/><text x="${x}" y="${L+4}" text-anchor="middle" font-family="Inter" font-size="10.5" font-weight="700" fill="#fff">${i+1}</text>`;
+      s+=`<text x="${x}" y="${L+22+row*12}" text-anchor="middle" font-family="Inter" font-size="10.5" fill="#0F766E">${inr(v)}</text>`; });
+    // The agreed stamp sits above the thread line (clear of the offer beads and their labels), right of the row title.
+    if(d.agreed?.opt===k) s+=`<g transform="translate(${Math.min(Math.max(X(d.agreed.price),330),W-48)},${L-27}) rotate(-4)"><rect x="-44" y="-13" width="88" height="23" rx="3" fill="#FFFDF9" stroke="#0F766E" stroke-width="2.5"/><text y="3" text-anchor="middle" font-family="Inter" font-size="12" font-weight="800" fill="#0F766E">✓ ${inr(d.agreed.price)}</text></g>`;
+    y+=62;
+  }
+  s+=`</svg>`;
+  const legend=`<span style="font-size:11px;color:#6B7280"><b style="color:#0F766E">●</b> our offers · <b style="color:#B4441F">◆</b> buyer · <b style="color:#B91C1C">|</b> walk-away floor (10% margin)</span>`;
+  box.innerHTML=`<h3>The haggle <span class="hi">मोलभाव</span> ${d.walked?'<span class="stamp crit" style="font-size:10px">walked away</span>':""}</h3>${s}${legend}`;
+}
+function fmtDur(ms){ if(ms<0) ms=0; const s=Math.round(ms/1000); if(s<60) return s+"s"; const m=Math.floor(s/60); if(m<60) return m+"m "+String(s%60).padStart(2,"0")+"s"; return Math.floor(m/60)+"h "+(m%60)+"m"; }
+function renderNums(){
+  const st=S.steps, {done}=stageState();
+  const t0=st[0]?.at, closed=st.some(s=>s.action==="order closed");
+  const end=closed||S.replaying||S.saved?st.at(-1)?.at:new Date().toISOString();
+  const taps=[2,3,6,7].filter(i=>done[i]).length;
+  const ai=st.filter(s=>s.brain&&s.brain!=="rules").length, rules=st.filter(s=>s.brain==="rules").length;
+  const wa=st.filter(s=>s.action==="whatsapp → buyer").length;
+  // A saved replay is a scripted test run (no one waited to pay or dispatch), so its clock is labelled as such.
+  const n=[["key",t0?fmtDur(new Date(end)-new Date(t0)):"–", S.saved?(closed?"WhatsApp → paid, scripted test run":"WhatsApp → last step, scripted test run"):closed?"WhatsApp → paid":"since the WhatsApp"],["",st.length,"agent steps, all in the journal"],["",wa,"WhatsApps sent to the buyer"],
+    ["key",taps,"taps by Rohit (accept · money in · dispatch · settle)"],["",`${ai}<small style="font-size:14px;color:#6B7280"> / ${rules}</small>`,"messages read by AI / by rules"]];
+  $("nums").innerHTML=n.map(([c,v,l])=>`<div class="num ${c}"><b>${v}</b><span>${l}</span></div>`).join("");
+}
+function renderAll(){ renderTabs(); renderOrder(); renderBuyer(); renderOwner(); renderLedger(); renderStages(); renderHaggle(); renderNums(); }
+
+// ---------------------------------------------------------------- data flow
+const queue=[]; let draining=false;
+// One bad event must never freeze the board in front of an audience: log it and carry on with the next.
+async function drain(){ if(draining) return; draining=true; while(queue.length){ const fn=queue.shift(); try{ await fn(); }catch(err){ console.error("mission-control:",err); } } draining=false; }
+function applyStep(s,animate){ if(S.seen.has(s.id)) return; S.seen.add(s.id); S.steps.push(s); if(animate) animateStep(s); }
+function applyMessage(m){ if(S.seen.has(m.id)) return; S.seen.add(m.id); S.messages.push(m); }
+function applyAlert(a,animate){ if(S.seen.has(a.id)) return; S.seen.add(a.id); S.alerts.push(a); if(animate) notify(a); }
+
+// A new conversation's first steps arrive before the order exists (no code yet): show them on a clean board, then adopt
+// the order's code when it appears, without resetting what has already been animated.
+function startPending(){
+  S.replayToken++; S.replaying=false; S.saved=null; setMode();
+  S.pending=true; S.focus=null; S.story=null; S.steps=[]; S.messages=[]; S.alerts=[]; S.seen=new Set(); renderAll();
+}
+function adopt(code){
+  S.pending=false; S.focus=code;
+  queue.push(async()=>{
+    const story=await (await fetch(`/api/order/${encodeURIComponent(code)}`)).json();
+    if(S.focus!==code) return;
+    S.story=story; story.messages.forEach(applyMessage); story.alerts.forEach(a=>applyAlert(a,false)); // steps keep coming live
+    renderAll(); history.replaceState(null,"",`?order=${encodeURIComponent(code)}`);
+  }); drain();
+}
+// A saved replay (mission-control/replays/<code>.json) works with an empty agent log: the fallback on stage.
+async function focusSaved(name){
+  S.replayToken++; S.replaying=false; S.pending=false; S.saved=name; setMode();
+  const story=await (await fetch(`/api/replays/${encodeURIComponent(name)}`)).json();
+  if(S.saved!==name) return;
+  S.focus=null; S.story=story; S.steps=[]; S.messages=[]; S.alerts=[]; S.seen=new Set();
+  story.steps.forEach(s=>applyStep(s,false)); story.messages.forEach(applyMessage); story.alerts.forEach(a=>applyAlert(a,false));
+  renderAll(); setMode(); history.replaceState(null,"",`?replay=${encodeURIComponent(name)}`);
+}
+async function focusOrder(code,animateLast){
+  S.replayToken++; S.replaying=false; S.pending=false; S.saved=null; setMode();
+  S.focus=code; S.steps=[]; S.messages=[]; S.alerts=[]; S.seen=new Set();
+  if(!code){ S.story=null; renderAll(); return; }
+  const story=await (await fetch(`/api/order/${encodeURIComponent(code)}`)).json();
+  if(S.focus!==code) return;
+  S.story=story; story.steps.forEach(s=>applyStep(s,false)); story.messages.forEach(applyMessage); story.alerts.forEach(a=>applyAlert(a,false));
+  renderAll();
+  if(animateLast&&story.steps.length) animateStep(story.steps.at(-1));
+  history.replaceState(null,"",`?order=${encodeURIComponent(code)}`);
+}
+async function replay(){
+  if(!S.story) return;
+  const token=++S.replayToken, story=S.story; S.replaying=true; setMode();
+  S.steps=[]; S.messages=[]; S.alerts=[]; S.seen=new Set(); renderAll();
+  const evs=[...story.steps.map(x=>({t:"s",x})),...story.messages.map(x=>({t:"m",x})),...story.alerts.map(x=>({t:"a",x}))].sort((a,b)=>a.x.at.localeCompare(b.x.at));
+  let prev=evs[0]?new Date(evs[0].x.at):null;
+  for(const e of evs){
+    const gap=new Date(e.x.at)-prev; prev=new Date(e.x.at);
+    await sleep(e.t==="s"?Math.min(1500,Math.max(650,gap)):Math.min(900,Math.max(180,gap)));
+    if(token!==S.replayToken) return;
+    if(e.t==="s") applyStep(e.x,true); else if(e.t==="m") applyMessage(e.x); else applyAlert(e.x,true);
+    renderBuyer(); renderOwner(); renderLedger(); renderStages(); renderHaggle(); renderNums();
+  }
+  await sleep(1200); if(token!==S.replayToken) return;
+  S.replaying=false; setMode(); renderAll();
+}
+function setMode(){
+  $("modeTxt").textContent=S.replaying?"replay":(S.connected?"live":"offline");
+  $("livedot").className="dot"+(S.connected&&!S.replaying?" live":"");
+  const rec=S.saved&&S.story?.steps?.[0]?` · ${esc(recorded(S.story.steps[0].at))}`:"";
+  $("modeStamp").innerHTML=S.replaying?`<span class="stamp low">replay${rec}</span>`:S.saved?`<span class="stamp low">recorded${rec}</span>`:S.connected?'<span class="stamp ok">live</span>':'<span class="stamp crit">offline</span>';
+}
+function setHealth(h){ $("brainTxt").textContent=h?.ok?(h.ai||"rules"):"API down"; $("brainTxt").style.color=h?.ok?"":"#B91C1C"; }
+
+function onEvent(e){
+  if(e.type==="health") return setHealth(e.health);
+  if(e.type==="threads"){ const known=new Set(S.threads.map(t=>t.order)); S.threads=e.threads; renderTabs(); if(S.story?.order&&!S.saved) renderOrder();
+    const fresh=e.threads.find(t=>!known.has(t.order)&&t.status!=="DONE");
+    if(fresh&&$("follow").checked&&fresh.order!==S.focus) queue.push(()=>focusOrder(fresh.order,true)), drain();
+    return; }
+  if(e.type==="order"){ if(S.story&&e.order?.code===S.focus){ S.story.order=e.order; renderOrder(); renderStages(); } return; }
+  if(S.replaying) return;
+  if(e.type==="step"&&!e.order){
+    if(e.action==="new WhatsApp"&&$("follow").checked) startPending();
+    if(S.pending) queue.push(async()=>{ applyStep(e,true); await sleep(420); renderBuyer(); renderLedger(); renderStages(); renderNums(); }), drain();
+    return;
+  }
+  if(S.pending&&e.order&&(e.type==="step"||e.type==="message")) adopt(e.order);
+  if(e.order!==S.focus){
+    if(e.type==="step"&&e.action==="new WhatsApp"&&$("follow").checked) queue.push(()=>focusOrder(e.order,true)), drain();
+    return;
+  }
+  queue.push(async()=>{
+    if(e.type==="step"){ applyStep(e,true); await sleep(420); if(e.action==="books closed"||e.action==="order closed") renderOrder(); }
+    else if(e.type==="message") applyMessage(e);
+    else if(e.type==="alert") applyAlert(e,true);
+    renderBuyer(); renderOwner(); renderLedger(); renderStages(); renderHaggle(); renderNums();
+  }); drain();
+}
+function connect(){
+  const es=new EventSource("/events");
+  es.onopen=()=>{ S.connected=true; setMode(); };
+  es.onerror=()=>{ S.connected=false; setMode(); };
+  es.onmessage=(m)=>{ try{ onEvent(JSON.parse(m.data)); }catch(err){ console.error(err); } };
+}
+
+// ---------------------------------------------------------------- buyer box
+// The deal-desk lines are the ones confirmed end to end by `npm run deal:e2e` (docs/DEMO_SCRIPT.md, steps 2, 5 and 7).
+const PRESETS=[["Bulk + haggle","Need 400 cotton sarees by 30 Jan, best price 3000 per piece"],["Counter","Can you do 3200? need all by 30 Jan"],
+  ["Last price",()=>`${lastPrice()} for option 1, last price`],["Advance paid",()=>`Advance paid, UTR ${utr()}`],["Balance paid",()=>`Goods received, balance paid UTR ${utr()}`],
+  ["Question","When will the goods be ready?"],["New order (no haggle)","Namaste, need 150 silk cotton sarees by 20 Jan please"],["Agree","ok done, go ahead"]];
+// The floor moves with the calendar (about ₹10 a day), so a fixed "last price" stops landing. Work it out from the
+// focused live order: at least ₹10 over the WITH_CLUSTER floor, about ₹30 under our latest offer, in steps of ₹10,
+// never below the floor and never above our offer, so the deal desk agrees on it.
+function lastPrice(){
+  const d=S.saved||S.replaying?null:parseDeal(), o=d?.opts.WITH_CLUSTER;
+  if(!o) return 3400;
+  const offer=o.offers.at(-1), floor=o.floor;
+  let p=Math.ceil(Math.max(floor+10, offer?offer-30:0)/10)*10;
+  if(offer&&p>offer) p=Math.max(Math.ceil(floor/10)*10, offer);
+  return p;
+}
+function renderChips(){
+  const c=$("chips")?.querySelector('.chip[data-i="2"]'); if(c) c.textContent=`Last price ${inr(lastPrice())}`;
+}
+function utr(){ return String(4e11+Math.floor(Math.random()*5.99e11)).slice(0,12); }
+async function sendBuyer(text){
+  text=(text??$("text").value).trim(); if(!text) return;
+  const btn=$("send"); btn.disabled=true; btn.textContent="Sending…";
+  try{ const r=await fetch("/api/buyer",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({from:$("from").value,text})});
+    const j=await r.json(); btn.textContent=r.ok?"Sent ✓":(j.error||"Failed"); if(r.ok) $("text").value=""; }
+  catch{ btn.textContent="API down"; }
+  setTimeout(()=>{ btn.disabled=false; btn.textContent="Send WhatsApp"; },1400);
+}
+function setupCompose(buyers){
+  $("from").innerHTML=buyers.map(b=>`<option value="${esc(b.phone)}">${esc(b.name)}</option>`).join("");
+  $("chips").innerHTML=PRESETS.map(([l],i)=>`<button class="chip" data-i="${i}">${esc(l)}</button>`).join("");
+  $("chips").querySelectorAll(".chip").forEach(c=>c.onclick=()=>{ const p=PRESETS[c.dataset.i][1]; $("text").value=typeof p==="function"?p():p; $("text").focus(); });
+  $("send").onclick=()=>sendBuyer(); $("text").onkeydown=(e)=>{ if(e.key==="Enter") sendBuyer(); };
+}
+document.addEventListener("keydown",(e)=>{
+  if(e.target.tagName==="INPUT"||e.target.tagName==="SELECT") return;
+  const k=e.key.toLowerCase();
+  if(k==="b") $("compose").classList.toggle("hide");
+  if(k==="f") document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+  if(k==="h"){ S.lang=S.lang==="hi"?"en":"hi"; renderOwner(); }
+  if(k==="r") replay();
+  if(k==="s"){ S.sound=!S.sound; if(S.sound) tone(523); }
+});
+setInterval(()=>{ $("clock").textContent=new Date().toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false,timeZone:"Asia/Kolkata"}); if(!S.replaying&&S.steps.length) renderNums(); },1000);
+
+// ---------------------------------------------------------------- start
+(async()=>{
+  buildLoom(); setMode();
+  const q=new URLSearchParams(location.search).get("order");
+  const b=await (await fetch("/api/bootstrap"+(q?`?order=${encodeURIComponent(q)}`:""))).json();
+  S.threads=b.threads; S.buyers=b.buyers; S.replays=b.replays||[]; setHealth(b.health); setupCompose(b.buyers);
+  connect();
+  const r=new URLSearchParams(location.search).get("replay");
+  if(r) await focusSaved(r);
+  else if(b.focus) await focusOrder(b.focus,false);
+  else if(S.replays.length) await focusSaved(S.replays.at(-1).name); // empty agent log (after demo:prep): show the saved one
+  else await focusOrder(null,false);
+})();
+</script>
+</body>
+</html>

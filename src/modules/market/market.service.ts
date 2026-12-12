@@ -11,6 +11,8 @@ import { upiLink } from "../../shared/upi.js";
 import type { InvoiceService } from "../invoices/invoice.service.js";
 import type { QuoteService, QuoteView } from "../quotes/quote.service.js";
 import type { Listing, MakerRow, MarketFilter } from "./market.repository.js";
+import { buyerMessages } from "./buyer-messages.js";
+import type { DealPlan } from "../../engine/deal-split.js";
 
 /** A buyer deals with at most this many makers for one request. */
 const MAX_SPLIT_MAKERS = 4;
@@ -129,6 +131,42 @@ export class MarketService {
     return { ...created, total: round2(created.orders.reduce((a, o) => a + o.proforma.total, 0)) };
   }
 
+  /**
+   * AG2 deal desk: the buyer and the agents agreed a new price (and maybe a later date) on a quoted request.
+   * The order takes the new rate and date, and a revised proforma is issued; the first one stays on record.
+   */
+  async revise(
+    producerId: string,
+    code: string,
+    change: { rate: number; wantedBy?: Date; promisedQtyByWanted?: number; fullDate?: Date; parentCode?: string; dealPlan?: DealPlan },
+  ) {
+    const order = await this.repos.orders.byCode(producerId, code);
+    if (!order) throw AppError.notFound("Order");
+    if (order.status !== "QUOTED") throw AppError.conflict("WRONG_STAGE", "Only a request that is not yet accepted can be re-priced");
+    if (!(change.rate > 0)) throw AppError.badRequest("BAD_RATE", "Rate must be above zero");
+    const [listing, seller] = await Promise.all([this.listing(order.product.id), this.repos.producers.findProfile(producerId)]);
+    const buyer = order.buyer;
+    if (!seller) throw AppError.notFound("Maker");
+    const now = this.clock.now();
+    return this.uow.run(async (repos) => {
+      await repos.orders.update(order.id, {
+        rate: change.rate,
+        ...(change.wantedBy ? { wantedBy: change.wantedBy } : {}),
+        ...(change.promisedQtyByWanted !== undefined ? { promisedQtyByWanted: change.promisedQtyByWanted } : {}),
+        ...(change.fullDate ? { fullDate: change.fullDate } : {}),
+        ...(change.parentCode ? { parentCode: change.parentCode } : {}),
+        ...(change.dealPlan ? { dealPlan: change.dealPlan } : {}),
+      });
+      const proforma = await this.invoices.issueProforma(repos, {
+        producer: { id: seller.id, businessName: seller.businessName, state: seller.state, gstScheme: seller.gstScheme },
+        buyer: buyer ? { name: `${buyer.business}, ${buyer.city}`, gstin: buyer.gstin, state: buyer.state } : { name: `Customer, ${seller.city}`, gstin: null, state: seller.state },
+        item: { name: listing.name, hsn: listing.hsn, gstRate: listing.gstRate },
+        qty: order.qty, rate: change.rate, orderId: order.id, at: now,
+      });
+      return { number: proforma.number, total: proforma.total };
+    });
+  }
+
   // ------------------------------------------------------------------ tracking (B6)
 
   async orders(buyerId: string) {
@@ -140,7 +178,7 @@ export class MarketService {
     const o = await this.repos.orders.byCodeForBuyer(buyerId, code);
     if (!o) throw AppError.notFound("Order");
     const [messages, invoices, group] = await Promise.all([
-      this.repos.orders.messages(o.id),
+      this.repos.orders.buyerMessages(o.id),
       this.repos.orders.invoices(o.id),
       o.parentCode ? this.repos.orders.group(o.parentCode) : Promise.resolve([]),
     ]);
@@ -148,12 +186,8 @@ export class MarketService {
     return {
       order: { ...o, stage: trackStage(o.status), advance },
       stages: TRACK_STAGES,
-      messages: messages.map((m) => ({
-        id: m.id, mine: m.sender === "BUYER", createdAt: m.createdAt,
-        // the buyer reads English; a maker's Hindi note says when it could not be translated
-        text: m.sender === "BUYER" ? m.text : (m.textEn ?? m.text), original: m.text,
-        translated: m.sender === "PRODUCER" && !!m.textEn && m.textEn !== m.text,
-      })),
+      // the buyer reads English; owner-only notes and Sutra's Hindi lines for the owner never reach them
+      messages: buyerMessages(messages),
       invoices: invoices.map((i) => ({ ...i, total: Number(i.total) })),
       group: group.filter((g) => g.code !== o.code).map((g) => ({ code: g.code, qty: g.qty, stage: trackStage(g.status), maker: g.producer.businessName })),
     };
@@ -176,6 +210,11 @@ export class MarketService {
     if (!o) throw AppError.notFound("Order");
     if (!o.advance || o.advance.status === "PAID") throw AppError.conflict("NO_ADVANCE_DUE", "No advance is due on this order");
     const producerId = await this.repos.orders.producerOf(o.id);
+    if (o.advance.status === "CLAIMED" && o.advance.ref === utr) return this.order(buyerId, code);
+    // a UTR belongs to one payment: refuse one already given for another order at this business
+    if (await this.repos.orders.advanceRefUsed(producerId, utr, o.id)) {
+      throw AppError.conflict("UTR_USED", "This UPI reference was already given for another payment. Please send the reference of this payment.");
+    }
     await this.uow.run(async (repos) => {
       await repos.orders.update(o.id, { advanceStatus: "CLAIMED", advanceRef: utr });
       const en = `Advance of ${inr(o.advance!.amount)} paid. UPI reference ${utr}.`;

@@ -513,6 +513,9 @@ model Order {
   fullDate            DateTime?
   quoteNote           String?
   parentCode          String? // cluster bulk orders split across producers
+  /// AG2: the deal the agents agreed (option key, on-time qty, floor, blended cost, who weaves how many at what rate).
+  /// Owner-only (it holds the floor): never part of a buyer's view.
+  dealPlan            Json?
   createdAt           DateTime     @default(now())
   updatedAt           DateTime     @updatedAt
   deliveredAt         DateTime?
@@ -605,6 +608,8 @@ model Message {
   text       String
   textHi     String?
   textEn     String?
+  /// Owner-only note (the agents' plan with floor and margin): never shown to the buyer.
+  internal   Boolean       @default(false)
   createdAt  DateTime      @default(now())
 }
 
@@ -751,4 +756,65 @@ model Expense {
   createdAt  DateTime    @default(now())
 
   @@index([producerId, paidOn])
+}
+
+// ---------------------------------------------------------------- AG1: background agents
+// One LangGraph thread per buyer order. LangGraph keeps its own checkpoints in the "langgraph" schema;
+// these two tables are what the app and the CLI read: which order a thread runs, and every step an agent took.
+model AgentThread {
+  id         String      @id // LangGraph thread id
+  producerId String
+  buyerId    String?
+  buyerPhone String?
+  orderCode  String?     @unique
+  status     String      @default("RUNNING") // RUNNING · WAITING · DONE · FAILED
+  waitingFor String? // what the graph waits for next, in plain words
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  steps      AgentStep[]
+
+  @@index([producerId, status])
+  @@index([buyerPhone, status])
+}
+
+model AgentStep {
+  id         String      @id @default(cuid())
+  threadId   String
+  thread     AgentThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  producerId String
+  agent      String // ORCHESTRATOR · SALES · PRODUCTION · INVENTORY · FINANCE
+  action     String
+  detail     String
+  brain      String? // who thought: "ai:groq/<model>", "ai:claude-…" or "rules" (RULES C7)
+  createdAt  DateTime    @default(now())
+
+  @@index([createdAt])
+  @@index([producerId, createdAt])
+}
+
+/// AG1: a buyer's WhatsApp, stored before the webhook answers 200 (Meta never resends after a 200), so a crash or a
+/// restart loses nothing. threadId + checkpointId say which order graph it went to and the checkpoint it was applied
+/// on, so a replay after a crash never opens the order twice.
+model InboundMessage {
+  id           String    @id @default(cuid())
+  providerId   String?   @unique // WhatsApp's message id: Meta retries a webhook, the same message is kept once
+  fromPhone    String
+  text         String
+  status       String    @default("QUEUED") // QUEUED · DONE · FAILED
+  threadId     String?
+  checkpointId String? // the graph checkpoint the message was applied on; null for a new order
+  claimedBy    String? // the API instance handling it
+  leaseUntil   DateTime? // past this, another instance takes it over
+  receivedAt   DateTime  @default(now())
+  handledAt    DateTime?
+
+  @@index([status, receivedAt])
+}
+
+/// AG1: which API instance is running an order's agents right now, renewed while it works. A RUNNING thread whose
+/// lease has run out was cut off by a crash or a restart, and is picked up again.
+model AgentLease {
+  threadId   String   @id
+  instance   String
+  leaseUntil DateTime
 }

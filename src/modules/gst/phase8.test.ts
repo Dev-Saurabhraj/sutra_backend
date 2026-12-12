@@ -25,6 +25,18 @@ describe("e-way bill (X6)", () => {
     expect(f.partA.docDate).toBe("24/11/2026");
     expect(f.partA.toGstin).toBe("URP");
     expect(f.partB.vehicleNo).toBe("MP07AB1234");
+    expect(f.partA.fromProforma).toBeNull();
+  });
+
+  it("never passes a proforma off as the tax invoice", () => {
+    const f = ewayBillFields({
+      docType: "PROFORMA", docNo: "KH/P26-27/0019", docDate: new Date("2026-12-10T06:00:00Z"), value: 1774500, taxable: 1690000, cgst: 0, sgst: 0, igst: 84500,
+      gstRate: 5, hsn: "5007", item: "Saree", qty: 500, from, to: { gstin: null, name: "Saanjh", state: "Delhi" }, handicraft: true,
+    });
+    expect(f.partA.docType).toBe("Tax Invoice");
+    expect(f.partA.docNo).toBe("");
+    expect(f.partA.docDate).toBe("");
+    expect(f.partA.fromProforma).toBe("KH/P26-27/0019");
   });
 });
 

@@ -9,6 +9,7 @@ const OTP_TTL_MS = 5 * 60_000;
 const OTP_MAX_ATTEMPTS = 5;
 const OTP_WINDOW_MS = 15 * 60_000;
 const OTP_MAX_PER_WINDOW = 3;
+const OTP_MAX_PER_WINDOW_DEV = 50;
 export const CONSENT_VERSION = "2026-11-v1";
 
 export type Session = {
@@ -47,7 +48,9 @@ export class AuthService {
     const now = this.clock.now();
     // New numbers are welcome: the account is created on first successful verification, then onboarding follows.
     const recent = await this.repo.countOtpsSince(phone, new Date(now.getTime() - OTP_WINDOW_MS));
-    if (recent >= OTP_MAX_PER_WINDOW) throw AppError.tooMany("Too many codes requested. Try again in 15 minutes.");
+    // the dev OTP only exists in development (demo phones and the e2e scripts log in often); production keeps 3
+    const limit = this.devOtp !== null ? OTP_MAX_PER_WINDOW_DEV : OTP_MAX_PER_WINDOW;
+    if (recent >= limit) throw AppError.tooMany("Too many codes requested. Try again in 15 minutes.");
 
     const code = this.tokens.newOtp();
     await this.repo.createOtp({ phone, codeHash: this.tokens.hashOtp(phone, code), expiresAt: new Date(now.getTime() + OTP_TTL_MS) });

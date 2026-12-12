@@ -11,13 +11,16 @@ const app = createApp(container);
 const stopBriefJob = startMorningBriefJob(container.brief, logger);
 
 const server = app.listen(env.PORT, () => {
-  logger.info(`Sutra API on http://localhost:${env.PORT} (${env.NODE_ENV}, AI: ${env.aiEnabled ? "Claude + rules" : "rules only"})`);
+  logger.info(`Sutra API on http://localhost:${env.PORT} (${env.NODE_ENV}, AI: ${container.aiMode}, agents: ${container.agents ? "on" : "off"})`);
+  // after listening, never before: picks up buyer messages and order graphs a crash or restart cut off
+  container.agents?.start();
 });
 
 async function shutdown(signal: string) {
   logger.info(`${signal} received, shutting down`);
   stopBriefJob();
   server.close(async () => {
+    await container.agents?.stop();
     await container.prisma.$disconnect();
     process.exit(0);
   });

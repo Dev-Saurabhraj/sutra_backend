@@ -1,10 +1,12 @@
 import type { OrderStatus } from "@prisma/client";
 import { AppError } from "../../core/errors.js";
 import type { FileStore } from "../../core/file-store.js";
+import type { EventBus } from "../../events/event-bus.js";
 import type { Repositories, UnitOfWork } from "../../data/unit-of-work.js";
 import type { Translator } from "../../ai/translator.js";
 import { availableActions, deliveredOnTime, nextStatus, updatedOnTimeRate, type OrderAction, type OrderStatusKind } from "../../engine/order-flow.js";
-import { margin, unitCost } from "../../engine/pricing.js";
+import { dealPriceCheck, isDealMain, margin, unitCost, type PriceCheck } from "../../engine/pricing.js";
+import { dealPartners, dealSplit, parseDealPlan } from "../../engine/deal-split.js";
 import { stateForCity } from "../../shared/gst/states.js";
 import { ewayBillFields, ewayBillNeed } from "../../shared/gst/eway-bill.js";
 import { inr, round2 } from "../../shared/money.js";
@@ -39,6 +41,7 @@ export class OrderService {
     private readonly quotes: QuoteService,
     private readonly files: FileStore,
     private readonly clock: Clock,
+    private readonly bus?: EventBus,
   ) {}
 
   async inbox(producerId: string, tab: OrderTab) {
@@ -53,13 +56,22 @@ export class OrderService {
   async detail(producerId: string, code: string) {
     const producer = await this.producer(producerId);
     const order = await this.order(producerId, code);
-    const [canDeliver, price, messages, invoices, group] = await Promise.all([
+    const [canDeliver, ownPrice, messages, invoices, group, storedPlan] = await Promise.all([
       this.canDeliver(producer, order),
       this.priceCheck(producerId, order),
       this.repos.orders.messages(order.id),
       this.repos.orders.invoices(order.id),
       order.parentCode ? this.repos.orders.group(order.parentCode) : Promise.resolve([]),
+      this.repos.orders.dealPlanOf(order.id),
     ]);
+    // AG2: on the main order of a deal, what is kept per piece counts what the cluster weavers are paid: from their
+    // work orders once they exist, before Accept from the deal the agents agreed
+    const plan = parseDealPlan(storedPlan);
+    const partnerOrders = isDealMain(order)
+      ? group.filter((g) => g.code !== order.code).map((g) => ({ maker: g.producer.businessName, qty: g.qty, rate: Number(g.rate) }))
+      : [];
+    const { partners } = dealPartners(partnerOrders, plan);
+    const price = ownPrice && partners.length ? dealPriceCheck(ownPrice, order.qty, partners) : ownPrice;
     return {
       order,
       actions: availableActions(order.status as OrderStatusKind),
@@ -72,6 +84,8 @@ export class OrderService {
       invoices: invoices.map((i) => ({ ...i, total: Number(i.total) })),
       // a buyer's request shared across makers: who else is making the rest
       group: group.filter((g) => g.code !== order.code).map((g) => ({ code: g.code, qty: g.qty, status: g.status, maker: g.producer.businessName })),
+      // own looms vs cluster weavers: null when the order is not a deal
+      dealSplit: dealSplit(order.qty, partnerOrders, plan),
     };
   }
 
@@ -79,7 +93,11 @@ export class OrderService {
     const producer = await this.producer(producerId);
     const order = await this.order(producerId, code);
     const to = this.transition(order, accept ? "accept" : "decline");
-    const plan = accept ? await this.canDeliver(producer, order) : null;
+    // AG2: a deal the agents agreed with cluster help already carries its promise; own looms alone would understate it
+    const dealPromise = order.parentCode?.startsWith("DEAL-") && order.fullDate
+      ? { qtyByWanted: order.promisedQtyByWanted ?? order.qty, fullDate: order.fullDate }
+      : null;
+    const plan = accept ? (dealPromise ?? (await this.canDeliver(producer, order))) : null;
     await this.uow.run(async (repos) => {
       await repos.orders.update(order.id, {
         status: to,
@@ -94,7 +112,9 @@ export class OrderService {
         : ["माफ़ कीजिए, इस बार यह ऑर्डर नहीं ले पाएँगे।", "Sorry, we can't take this order this time."];
       await repos.orders.addMessage({ producerId, orderId: order.id, sender: "PRODUCER", text: hi, textHi: hi, textEn: en });
       await repos.alerts.markRead(producerId, undefined, "ORDER");
+      if (!accept) await this.withdrawDealAsks(repos, producer, order, "declined");
     });
+    await this.bus?.publish("order.responded", { producerId, code, accepted: accept });
     return this.detail(producerId, code);
   }
 
@@ -124,7 +144,9 @@ export class OrderService {
       const hi = `माल भेज दिया${via ? ` (${via})` : ""}। बिल साथ में है।`;
       const en = `Dispatched today${via ? ` via ${via}` : ""}. The invoice is attached to the order.`;
       await repos.orders.addMessage({ producerId, orderId: order.id, sender: "PRODUCER", text: hi, textHi: hi, textEn: en });
+      await this.withdrawDealAsks(repos, producer, order, "dispatched");
     });
+    await this.bus?.publish("order.dispatched", { producerId, code });
     return this.detail(producerId, code);
   }
 
@@ -137,6 +159,7 @@ export class OrderService {
       await repos.orders.update(order.id, { status: to, deliveredAt: now });
       await repos.producers.recordDelivery(producerId, updatedOnTimeRate(producer.onTimeRate, producer.ordersDone, deliveredOnTime(order.wantedBy, now)));
     });
+    await this.bus?.publish("order.delivered", { producerId, code });
     return this.detail(producerId, code);
   }
 
@@ -179,6 +202,7 @@ export class OrderService {
       const en = `Advance of ${inr(order.advance!.amount)} received, thank you. Production is on.`;
       await repos.orders.addMessage({ producerId, orderId: order.id, sender: "PRODUCER", text: hi, textHi: hi, textEn: en });
     });
+    await this.bus?.publish("order.advanceConfirmed", { producerId, code });
     return this.detail(producerId, code);
   }
 
@@ -221,13 +245,31 @@ export class OrderService {
   }
 
   /** Price floor: materials by recipe at latest rates + piece wages, against the order's rate. */
-  private async priceCheck(producerId: string, order: OrderRow) {
+  private async priceCheck(producerId: string, order: OrderRow): Promise<PriceCheck | null> {
     const [product, workers] = await Promise.all([this.repos.stock.recipeDetails(producerId, order.product.id), this.repos.labour.workers(producerId)]);
     if (!product) return null;
     const pieceRates = workers.filter((w) => w.wageType === "PIECE" && w.productId === product.id).map((w) => w.rate);
     const labour = pieceRates.length ? pieceRates.reduce((a, b) => a + b, 0) / pieceRates.length : 0;
     const cost = unitCost(product.recipe, labour);
     return { rate: order.rate, cost, margin: margin(order.rate, cost.total), labourKnown: pieceRates.length > 0 };
+  }
+
+  /**
+   * AG2: once the main order of a deal is sent or turned down, the partner asks nobody answered are no longer
+   * needed: withdraw them, with a note in the partner's order chat, so no one weaves for an order that is gone.
+   */
+  private async withdrawDealAsks(repos: Repositories, producer: ProducerProfile, order: OrderRow, why: "dispatched" | "declined") {
+    if (!isDealMain(order)) return;
+    for (const ask of await repos.orders.openDealAsks(order.parentCode!, order.code)) {
+      await repos.orders.update(ask.id, { status: "DECLINED" });
+      const en = why === "dispatched"
+        ? `Withdrawn: ${producer.businessName} has already sent order ${order.code} to the buyer, so this part is no longer needed.`
+        : `Withdrawn: ${producer.businessName} turned down order ${order.code}, so this part is no longer needed.`;
+      const hi = why === "dispatched"
+        ? `वापस लिया: ${producer.businessName} ने ऑर्डर ${order.code} ख़रीदार को भेज दिया, यह हिस्सा अब नहीं चाहिए।`
+        : `वापस लिया: ${producer.businessName} ने ऑर्डर ${order.code} नहीं लिया, यह हिस्सा अब नहीं चाहिए।`;
+      await repos.orders.addMessage({ producerId: ask.producerId, orderId: ask.id, sender: "SUTRA", text: hi, textHi: hi, textEn: en });
+    }
   }
 
   private transition(order: OrderRow, action: OrderAction): OrderStatusKind {

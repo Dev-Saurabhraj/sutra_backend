@@ -19,6 +19,9 @@ const EnvSchema = z.object({
   WHATSAPP_APP_SECRET: z.string().optional().default(""),
   WHATSAPP_PHONE_NUMBER_ID: z.string().optional().default(""),
   WHATSAPP_TOKEN: z.string().optional().default(""),
+  // AG1 background agents: buyers' WhatsApp messages go to this business's order agents. "off" turns the agents off.
+  AGENT_BUSINESS_PHONE: z.string().regex(/^\+\d{10,15}$/).default("+919800000001"),
+  SUTRA_AGENTS: z.enum(["on", "off"]).default("on"),
 });
 
 export type Env = z.infer<typeof EnvSchema> & {

@@ -16,6 +16,7 @@ export const WorkerInput = z.object({
   productId: z.string().max(40).optional().nullable(),
   payCycle: z.enum(["DAILY", "WEEKLY", "MONTHLY"]).default("WEEKLY"),
 });
+const WageCheckInput = WorkerInput.pick({ wageType: true, rate: true });
 const WorkerPatch = WorkerInput.partial().extend({ active: z.boolean().optional() });
 const Attendance = z.object({
   date: z.coerce.date().optional(),
@@ -29,6 +30,7 @@ export function labourRouter(labour: LabourService): Router {
   const r = Router();
 
   r.get("/", async (req, res) => res.json(await labour.summary(producerIdOf(req))));
+  r.post("/wage-check", async (req, res) => res.json(await labour.wageCheck(producerIdOf(req), parse(WageCheckInput, req.body))));
   r.post("/workers", async (req, res) => res.status(201).json(await labour.addWorker(producerIdOf(req), parse(WorkerInput, req.body))));
   r.patch("/workers/:id", async (req, res) => {
     const { id } = parse(IdParam, req.params);

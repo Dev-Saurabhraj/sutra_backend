@@ -23,3 +23,23 @@ export function margin(rate: number, cost: number) {
     thin: perUnit >= 0 && share < THIN_MARGIN,
   };
 }
+
+export type PriceCheck = { rate: number; cost: { materials: number; labour: number; total: number; partners?: number }; margin: ReturnType<typeof margin>; labourKnown: boolean; partnerQty?: number };
+
+/**
+ * AG2: a deal shared with cluster weavers. Per piece of the whole order: own materials and wages for the pieces
+ * woven here, plus what the partners are paid for theirs. Same sum as the deal desk's blended cost.
+ */
+export function dealPriceCheck(own: PriceCheck, qty: number, partners: { qty: number; rate: number }[]): PriceCheck {
+  const partnerQty = Math.min(qty, partners.reduce((a, p) => a + p.qty, 0));
+  if (qty <= 0 || partnerQty <= 0) return own;
+  const ownShare = (qty - partnerQty) / qty;
+  const materials = round2(own.cost.materials * ownShare);
+  const labour = round2(own.cost.labour * ownShare);
+  const paid = round2(partners.reduce((a, p) => a + p.qty * p.rate, 0) / qty);
+  const total = round2(materials + labour + paid);
+  return { ...own, cost: { materials, labour, partners: paid, total }, margin: margin(own.rate, total), partnerQty };
+}
+
+/** AG2: the main order of a deal carries DEAL-<its own code>; the partners' orders carry the same parent. */
+export const isDealMain = (o: { code: string; parentCode?: string | null }) => o.parentCode === `DEAL-${o.code}`;

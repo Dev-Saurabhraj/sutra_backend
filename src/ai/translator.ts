@@ -18,7 +18,29 @@ export class NoTranslator implements Translator {
   }
 }
 
-const Out = z.object({ text: z.string() });
+/** Tries each translator in turn; the first answer wins. */
+export class FallbackTranslator implements Translator {
+  constructor(private readonly chain: Translator[]) {}
+
+  async translate(text: string, to: Lang): Promise<string | null> {
+    for (const t of this.chain) {
+      const out = await t.translate(text, to);
+      if (out) return out;
+    }
+    return null;
+  }
+}
+
+/** What any model is told when translating (Claude here, Groq in GroqTranslator). */
+export const translateSystem = (to: Lang): string =>
+  to === "hi"
+    ? "Translate the business message into simple, polite spoken Hindi, as a small-town producer would say it. Write every word in Devanagari, " +
+      "including product words and months (sarees → साड़ियाँ, cotton → कॉटन, Dec → दिसंबर). Keep every number, amount and date exactly; add nothing."
+    : "Translate the business message into clear, polite English for a boutique or retail buyer. Write every word in English letters, " +
+      "including product words and months (साड़ी → saree, दुपट्टा → dupatta, दिसंबर → December). Keep every number, amount and date exactly; add nothing.";
+
+export const TranslationSchema = z.object({ text: z.string().describe("the translated message only") });
+const Out = TranslationSchema;
 
 export class ClaudeTranslator implements Translator {
   private readonly client: Anthropic;
@@ -38,10 +60,7 @@ export class ClaudeTranslator implements Translator {
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
         output_config: { effort: "low", format: betaZodOutputFormat(Out) },
-        system:
-          to === "hi"
-            ? "Translate the business message into simple, polite spoken Hindi in Devanagari, as a small-town producer would say it. Keep numbers, dates and product names exactly."
-            : "Translate the business message into clear, polite English for a boutique or retail buyer. Keep numbers, dates and product names exactly.",
+        system: translateSystem(to),
         messages: [{ role: "user", content: [{ type: "text", text }] }],
       });
       if (res.stop_reason === "refusal") return null;

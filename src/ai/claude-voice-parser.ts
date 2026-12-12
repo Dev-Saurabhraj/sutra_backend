@@ -5,7 +5,8 @@ import { VoiceParseSchema, type VoiceContext, type VoiceParse, type VoiceParser 
 
 export const CLAUDE_MODEL = "claude-opus-5-5";
 
-const SYSTEM =
+/** What any model is told about voice notes (Claude here, Groq in GroqVoiceParser). */
+export const VOICE_SYSTEM =
   "You turn a small producer's spoken business note (Hindi, Hinglish or English) into bookkeeping actions. " +
   "'bani/banayi/taiyaar' means produced; 'bheji/bechi/di' to someone means sold; 'aaya/kharida' for material means purchased; " +
   "'paise mile' means payment received; 'paise diye' means payment made. " +
@@ -36,8 +37,8 @@ export class ClaudeVoiceParser implements VoiceParser {
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
         output_config: { effort: "low", format: betaZodOutputFormat(VoiceParseSchema) },
-        system: SYSTEM,
-        messages: [{ role: "user", content: [{ type: "text", text: prompt(transcript, ctx) }] }],
+        system: VOICE_SYSTEM,
+        messages: [{ role: "user", content: [{ type: "text", text: voicePrompt(transcript, ctx) }] }],
       });
       if (res.stop_reason === "refusal" || !res.parsed_output) return null;
       return { ...res.parsed_output, parser: `ai:${res.model}` };
@@ -50,7 +51,7 @@ export class ClaudeVoiceParser implements VoiceParser {
   }
 }
 
-function prompt(transcript: string, ctx: VoiceContext): string {
+export function voicePrompt(transcript: string, ctx: VoiceContext): string {
   const products = ctx.products.map((p) => `- ${p.id}: ${p.name} / ${p.nameHi}`).join("\n");
   const materials = ctx.materials.map((m) => `- ${m.id}: ${m.name} / ${m.nameHi} (${m.unit})`).join("\n");
   const workers = (ctx.workers ?? []).map((w) => `- ${w.name}`).join("\n");
