@@ -46,7 +46,7 @@ describe("privacy: a buyer's order chats in the export", () => {
   const buyer = {
     id: "b1",
     orders: [{
-      code: "SUT-1", invoices: [],
+      code: "SUT-1", invoices: [], dealPlan: { key: "WITH_CLUSTER", floor: 3340 },
       messages: [
         { id: "m1", sender: "BUYER", text: "Need 400 sarees", textHi: null, textEn: "Need 400 sarees", internal: false, createdAt: at },
         { id: "m2", sender: "SUTRA", text: "🤖 सौदा पक्का ✅ मार्जिन 10.1%", textHi: "🤖 सौदा पक्का ✅ मार्जिन 10.1%", textEn: "Deal ✅ 400 × ₹3,350", internal: false, createdAt: at },
@@ -62,5 +62,6 @@ describe("privacy: a buyer's order chats in the export", () => {
     const text = JSON.stringify(out.data.buyer);
     expect(text).toContain("Deal ✅ 400 × ₹3,350");
     expect(text).not.toContain("मार्जिन");
+    expect(text).not.toContain("floor");
   });
 });

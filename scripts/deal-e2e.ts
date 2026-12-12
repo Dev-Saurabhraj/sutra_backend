@@ -231,6 +231,15 @@ async function main() {
     fail(`WITH_CLUSTER deal promises ${detail.order.promisedQtyByWanted} by ${BY}, not all ${QTY}`);
   }
   ok(`deal: ${agreedKey} at ${rupees(agreed)}/pc (floor ₹${agreedOption?.floor ?? "?"}), margin ${marginPct}% ≥ ${MIN_MARGIN_PCT}%`);
+
+  // what Rohit sees BEFORE Accept: the deal's real margin (partners' pay counted) and its split, not the own-loom ones
+  type Split = { own: number; cluster: number; makers: number; from: string; partners: { maker: string; qty: number }[] };
+  const before: Split | null = detail.dealSplit;
+  if (!before) fail(`owner detail of ${code} has no dealSplit before Accept`);
+  if (before!.from !== "plan" || before!.own + before!.cluster !== QTY) fail(`dealSplit before Accept: ${JSON.stringify(before)}`);
+  const shownPct = Number(detail.price?.margin?.pct);
+  if (!(Math.abs(shownPct - marginPct) <= 0.1)) fail(`owner sees margin ${shownPct}% before Accept, the deal is ${marginPct}%`);
+  ok(`before Accept the owner sees the deal: margin ${shownPct}% (deal ${marginPct}%), own ${before!.own} + cluster ${before!.cluster} (${before!.makers} makers)`);
   const proformas = (detail.invoices as { kind: string; number: string }[]).filter((i) => i.kind === "PROFORMA");
   if (proformas.length !== 2) fail(`expected 2 proforma invoices (first + revised), found ${proformas.length}`);
   const revised = await db.invoice.findFirst({ where: { number: proformas[1]!.number, order: { code } } });
@@ -264,6 +273,11 @@ async function main() {
     const clusterQty = partners.reduce((a, p) => a + p.qty, 0);
     if (clusterQty > QTY) fail(`partners got ${clusterQty}, more than the ${QTY} ordered`);
     ok(`split: Rohit's looms ${QTY - clusterQty} + cluster ${clusterQty} = ${QTY}`);
+    const after = (await call("GET", `/orders/${code}`)) as { dealSplit: Split | null; price: { margin: { pct: number } } | null };
+    if (after.dealSplit?.from !== "orders" || after.dealSplit.cluster !== Math.min(QTY, clusterQty)) fail(`dealSplit after Accept: ${JSON.stringify(after.dealSplit)}`);
+    if (after.dealSplit.cluster !== before!.cluster) fail(`the work orders (${after.dealSplit.cluster}) differ from the agreed split (${before!.cluster})`);
+    if (!(Math.abs(Number(after.price?.margin.pct) - shownPct) <= 0.1)) fail(`margin moved at Accept: ${shownPct}% → ${after.price?.margin.pct}%`);
+    ok(`after Accept the split comes from the work orders and matches the deal (${after.dealSplit.own} + ${after.dealSplit.cluster}), margin unchanged`);
     info(`🏭 ${shared!.detail}`);
   } else {
     ok("agreed option is own looms only: no partner work orders");

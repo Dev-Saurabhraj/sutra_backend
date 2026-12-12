@@ -12,6 +12,7 @@ import type { InvoiceService } from "../invoices/invoice.service.js";
 import type { QuoteService, QuoteView } from "../quotes/quote.service.js";
 import type { Listing, MakerRow, MarketFilter } from "./market.repository.js";
 import { buyerMessages } from "./buyer-messages.js";
+import type { DealPlan } from "../../engine/deal-split.js";
 
 /** A buyer deals with at most this many makers for one request. */
 const MAX_SPLIT_MAKERS = 4;
@@ -137,7 +138,7 @@ export class MarketService {
   async revise(
     producerId: string,
     code: string,
-    change: { rate: number; wantedBy?: Date; promisedQtyByWanted?: number; fullDate?: Date; parentCode?: string },
+    change: { rate: number; wantedBy?: Date; promisedQtyByWanted?: number; fullDate?: Date; parentCode?: string; dealPlan?: DealPlan },
   ) {
     const order = await this.repos.orders.byCode(producerId, code);
     if (!order) throw AppError.notFound("Order");
@@ -154,6 +155,7 @@ export class MarketService {
         ...(change.promisedQtyByWanted !== undefined ? { promisedQtyByWanted: change.promisedQtyByWanted } : {}),
         ...(change.fullDate ? { fullDate: change.fullDate } : {}),
         ...(change.parentCode ? { parentCode: change.parentCode } : {}),
+        ...(change.dealPlan ? { dealPlan: change.dealPlan } : {}),
       });
       const proforma = await this.invoices.issueProforma(repos, {
         producer: { id: seller.id, businessName: seller.businessName, state: seller.state, gstScheme: seller.gstScheme },

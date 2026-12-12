@@ -6,6 +6,7 @@ import type { Repositories, UnitOfWork } from "../../data/unit-of-work.js";
 import type { Translator } from "../../ai/translator.js";
 import { availableActions, deliveredOnTime, nextStatus, updatedOnTimeRate, type OrderAction, type OrderStatusKind } from "../../engine/order-flow.js";
 import { dealPriceCheck, isDealMain, margin, unitCost, type PriceCheck } from "../../engine/pricing.js";
+import { dealPartners, dealSplit, parseDealPlan } from "../../engine/deal-split.js";
 import { stateForCity } from "../../shared/gst/states.js";
 import { ewayBillFields, ewayBillNeed } from "../../shared/gst/eway-bill.js";
 import { inr, round2 } from "../../shared/money.js";
@@ -55,16 +56,22 @@ export class OrderService {
   async detail(producerId: string, code: string) {
     const producer = await this.producer(producerId);
     const order = await this.order(producerId, code);
-    const [canDeliver, ownPrice, messages, invoices, group] = await Promise.all([
+    const [canDeliver, ownPrice, messages, invoices, group, storedPlan] = await Promise.all([
       this.canDeliver(producer, order),
       this.priceCheck(producerId, order),
       this.repos.orders.messages(order.id),
       this.repos.orders.invoices(order.id),
       order.parentCode ? this.repos.orders.group(order.parentCode) : Promise.resolve([]),
+      this.repos.orders.dealPlanOf(order.id),
     ]);
-    // AG2: on the main order of a deal, what is kept per piece counts what the cluster weavers are paid
-    const partners = isDealMain(order) ? group.filter((g) => g.code !== order.code) : [];
-    const price = ownPrice && partners.length ? dealPriceCheck(ownPrice, order.qty, partners.map((g) => ({ qty: g.qty, rate: Number(g.rate) }))) : ownPrice;
+    // AG2: on the main order of a deal, what is kept per piece counts what the cluster weavers are paid: from their
+    // work orders once they exist, before Accept from the deal the agents agreed
+    const plan = parseDealPlan(storedPlan);
+    const partnerOrders = isDealMain(order)
+      ? group.filter((g) => g.code !== order.code).map((g) => ({ maker: g.producer.businessName, qty: g.qty, rate: Number(g.rate) }))
+      : [];
+    const { partners } = dealPartners(partnerOrders, plan);
+    const price = ownPrice && partners.length ? dealPriceCheck(ownPrice, order.qty, partners) : ownPrice;
     return {
       order,
       actions: availableActions(order.status as OrderStatusKind),
@@ -77,6 +84,8 @@ export class OrderService {
       invoices: invoices.map((i) => ({ ...i, total: Number(i.total) })),
       // a buyer's request shared across makers: who else is making the rest
       group: group.filter((g) => g.code !== order.code).map((g) => ({ code: g.code, qty: g.qty, status: g.status, maker: g.producer.businessName })),
+      // own looms vs cluster weavers: null when the order is not a deal
+      dealSplit: dealSplit(order.qty, partnerOrders, plan),
     };
   }
 

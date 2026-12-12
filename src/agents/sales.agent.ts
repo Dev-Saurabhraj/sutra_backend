@@ -118,6 +118,11 @@ export class SalesAgent extends Agent {
       rate: price, promisedQtyByWanted: onTime, fullDate: deliverBy,
       ...(later ? { wantedBy: deliverBy } : {}),
       ...(partnered ? { parentCode: `DEAL-${s.orderCode}` } : {}),
+      // the owner sees this deal's split and real margin before Accept (partner work orders come only after it)
+      dealPlan: {
+        key, onTime, deliverBy: option.deliverBy, floor: option.floor, unitCost: option.unitCost,
+        sources: option.sources.filter((x) => x.qty > 0).map((x) => ({ who: x.who, maker: x.maker, qty: x.qty, rate: x.unitCost })),
+      },
     });
     const text = dealText(option, price, ctx, buyerFirst);
     await this.tellBuyer(s, `${text.en}\nRevised proforma ${proforma.number}: ${inr(proforma.total)} incl. GST.`, text.hi);

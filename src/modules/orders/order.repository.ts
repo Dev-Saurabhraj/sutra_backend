@@ -79,6 +79,12 @@ export class OrderRepository {
     return o ? { ...toRow(o), maker: o.producer } : null;
   }
 
+  /** AG2: the deal the agents agreed on this order (owner-only: it holds the floor; never part of toRow / buyer views). */
+  async dealPlanOf(id: string): Promise<unknown> {
+    const o = await this.db.order.findUnique({ where: { id }, select: { dealPlan: true } });
+    return o?.dealPlan ?? null;
+  }
+
   /** Orders created together by one request split across makers. */
   async group(parentCode: string) {
     return this.db.order.findMany({ where: { parentCode }, select: { code: true, qty: true, rate: true, status: true, producer: { select: { businessName: true } } }, orderBy: { code: "asc" } });

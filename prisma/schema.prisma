@@ -513,6 +513,9 @@ model Order {
   fullDate            DateTime?
   quoteNote           String?
   parentCode          String? // cluster bulk orders split across producers
+  /// AG2: the deal the agents agreed (option key, on-time qty, floor, blended cost, who weaves how many at what rate).
+  /// Owner-only (it holds the floor): never part of a buyer's view.
+  dealPlan            Json?
   createdAt           DateTime     @default(now())
   updatedAt           DateTime     @updatedAt
   deliveredAt         DateTime?
