@@ -129,6 +129,34 @@ async function lastSutraMessage(code: string): Promise<string> {
   return last ? last.textEn ?? last.text : fail(`no Sutra message in the ${code} chat`);
 }
 
+/** AG3: the owner's home card (GET /agents/desk). Read-only, owner-only, and never a step's detail or a price floor. */
+type Desk = {
+  live: number; needsYou: number;
+  agents: { agent: string; busy: boolean; lastAction: string | null; at: string | null }[];
+  focus: null | { order: string; stage: string | null; at: number; ended: string | null; needsYou: boolean; steps: Record<string, unknown>[] };
+};
+let floors: number[] = [];
+/** One look at the desk, with the privacy checks every look must pass. */
+async function deskLook(): Promise<Desk> {
+  const d = (await call("GET", "/agents/desk")) as Desk;
+  if (d.agents?.length !== 5) fail(`desk: ${d.agents?.length} agents, expected 5`);
+  for (const st of d.focus?.steps ?? []) if ("detail" in st) fail(`desk step ${String(st.action)} carries a detail`);
+  const json = JSON.stringify(d);
+  if (LEAKS.test(json)) fail(`desk JSON mentions floor/margin: ${json.slice(0, 200)}`);
+  for (const f of floors) if (new RegExp(`(?<![\\w.])${f}(?![\\w])`).test(json)) fail(`desk JSON contains the floor ₹${f}`);
+  return d;
+}
+/** Look at the desk until it shows what we expect (a step is logged a moment before the thread settles), or fail. */
+async function deskUntil(label: string, want: (d: Desk) => boolean): Promise<Desk> {
+  let d = await deskLook();
+  for (let i = 0; i < 20 && !want(d); i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    d = await deskLook();
+  }
+  if (!want(d)) fail(`desk ${label}: ${JSON.stringify({ ...d, agents: undefined })}`);
+  return d;
+}
+
 async function main() {
   console.log(`\n  Sutra deal desk (AG2) · end-to-end check against ${API} · buyer ${BUYER}\n`);
   const health: { ai?: string } = await fetch(`${API}/health`).then((r) => r.json() as Promise<{ ai?: string }>).catch(() => fail(`API not reachable at ${API}: run npm run dev`));
@@ -156,6 +184,10 @@ async function main() {
   }
   const code = opened.thread.orderCode ?? fail("buyer order → deal offer: thread has no order code");
   const id = opened.thread.id;
+  // AG3: the owner's home follows this order the moment it opens, and the agents show as working
+  const desk0 = await deskUntil("after the opening", (d) => d.focus?.order === code && [0, 1].includes(d.focus.at));
+  if (!desk0.agents.some((a) => a.busy)) fail("desk after the opening: no agent shows as busy");
+  ok(`desk: home follows ${code} at stop ${desk0.focus!.at}, busy: ${desk0.agents.filter((a) => a.busy).map((a) => a.agent).join(", ")}`);
   const asked = await stepOf(id, "PRODUCTION", "asked cluster", "plan");
   const priced = await stepOf(id, "FINANCE", "priced options", "plan");
   await stepOf(id, "SALES", "offered deal", "offer");
@@ -166,6 +198,8 @@ async function main() {
 
   // round 1: every option at its ask, and option 1 = ALL on time with the cluster
   const options = pricedOf(priced.detail);
+  floors = options.map((o) => o.floor);
+  await deskLook();
   const cluster = options.find((o) => o.key === "WITH_CLUSTER") ?? fail(`no WITH_CLUSTER option priced (${priced.detail})`);
   if (cluster.allBy !== BY) fail(`WITH_CLUSTER delivers all by ${cluster.allBy}, not ${BY}: the cluster can't cover the gap`);
   const offered = offersOf((await stepOf(id, "SALES", "offered deal", "offer")).detail);
@@ -194,6 +228,8 @@ async function main() {
     const line = atTheirs ? `${rupees(SECOND)}/pc works only with the later delivery` : `We can't do ${rupees(SECOND)}/pc`;
     if (!second.includes(line)) fail(`round 2 message lacks "${line}"`);
     ok(`round 2: ${[...offers].map(([k, v]) => `${k} ₹${v}`).join(" · ")}, none below the buyer's ₹${SECOND}`);
+    await deskUntil("while haggling", (d) => d.focus?.order === code && d.focus.stage === "NEGOTIATION" && d.focus.at === 1);
+    ok("desk while haggling: stage NEGOTIATION, journey on Bargain");
 
     // d. the buyer names a last price for option 1; at or above that option's floor it is a deal at the buyer's price
     t0 = new Date();
@@ -214,6 +250,11 @@ async function main() {
   const agreedStep = await stepOf(id, "SALES", "deal agreed", "deal agreed → owner");
   await stepOf(id, "ORCHESTRATOR", "asked owner", "deal agreed → owner");
   info(`🤝 ${agreedStep.detail}`);
+  const deskDeal = await deskUntil("after the deal", (d) => d.focus?.order === code && d.focus.at === 2 && d.focus.needsYou && d.needsYou >= 1);
+  if (!deskDeal.focus!.steps.some((st) => st.action === "deal agreed")) {
+    fail(`desk after the deal: last steps lack "deal agreed": ${deskDeal.focus!.steps.map((st) => st.action).join(", ")}`);
+  }
+  ok(`desk after the deal: needs you (${deskDeal.needsYou}), journey on Your OK, "deal agreed" in the last steps`);
   // the newest Sutra row is now the owner's plan (internal); what the buyer was told is the last row they can see
   const told = await db.message.findFirst({ where: { order: { code }, sender: "SUTRA", internal: false }, orderBy: { createdAt: "desc" } });
   info(`💬 to buyer: ${told?.textEn ?? "-"}`);
@@ -251,6 +292,8 @@ async function main() {
   await call("POST", `/orders/${code}/respond`, { accept: true });
   await waitFor(thread, { stage: ["ADVANCE"] }, t0, "Accept → kickoff");
   ok("owner Accept → buyer confirmed, materials checked, advance asked");
+  const deskAfter = await deskUntil("after Accept", (d) => d.focus?.order === code && d.focus.at >= 3 && !d.focus.needsYou);
+  ok(`desk after Accept: journey at stop ${deskAfter.focus!.at}, no longer waiting for you`);
 
   const group = `DEAL-${code}`;
   const partners = await db.order.findMany({

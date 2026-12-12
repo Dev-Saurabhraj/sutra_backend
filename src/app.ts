@@ -20,6 +20,7 @@ import { onboardingRouter } from "./modules/onboarding/onboarding.controller.js"
 import { billRouter } from "./modules/bills/bill.controller.js";
 import { gstRouter } from "./modules/gst/gst.controller.js";
 import { orderRouter } from "./modules/orders/order.controller.js";
+import { agentDeskRouter } from "./agents/agent-desk.controller.js";
 import { catalogRouter } from "./modules/catalog/catalog.controller.js";
 import { CATALOG_FOLDER } from "./modules/catalog/catalog.service.js";
 import { capacityRouter } from "./modules/capacity/capacity.controller.js";
@@ -85,6 +86,7 @@ export function createApp(c: Container): Express {
   secured.use("/bills", billRouter(c.bills));
   secured.use("/gst", gstRouter(c.gst));
   secured.use("/orders", orderRouter(c.orders));
+  secured.use("/agents", agentDeskRouter(c.agentDesk));
   secured.use("/catalog", catalogRouter(c.catalog));
   secured.use("/capacity", capacityRouter(c.capacity));
   secured.use("/market", marketRouter(c.market));

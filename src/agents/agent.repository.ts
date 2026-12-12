@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { DESK_AGENTS, type DeskOrder, type DeskStep, type DeskThread } from "./desk-view.js";
 
 export type AgentName = "ORCHESTRATOR" | "SALES" | "PRODUCTION" | "INVENTORY" | "FINANCE";
 export type ThreadStatus = "RUNNING" | "WAITING" | "DONE" | "FAILED";
@@ -48,6 +49,43 @@ export class AgentRepository {
       where: { createdAt: { gt: after } }, orderBy: { createdAt: "asc" }, take: limit, include: { thread: { select: { orderCode: true } } },
     });
     return rows.map(({ thread, producerId: _p, ...s }) => ({ ...s, orderCode: thread.orderCode }));
+  }
+
+  /** AG3: the business's agent orders, last touched first, for the home page's AI team card. */
+  async deskThreads(producerId: string, take = 20): Promise<DeskThread[]> {
+    const rows = await this.db.agentThread.findMany({
+      where: { producerId, orderCode: { not: null } }, orderBy: { updatedAt: "desc" }, take,
+      select: { orderCode: true, status: true, waitingFor: true, updatedAt: true },
+    });
+    return rows.map((t) => ({ ...t, orderCode: t.orderCode ?? "" }));
+  }
+
+  /** AG3: each agent's latest step at this business (one indexed lookup per agent). */
+  async lastStepByAgent(producerId: string): Promise<Partial<Record<string, { action: string; at: Date }>>> {
+    const rows = await Promise.all(DESK_AGENTS.map((agent) =>
+      this.db.agentStep.findFirst({ where: { producerId, agent }, orderBy: { createdAt: "desc" }, select: { action: true, createdAt: true } })));
+    return Object.fromEntries(DESK_AGENTS.flatMap((agent, i) => {
+      const r = rows[i];
+      return r ? [[agent, { action: r.action, at: r.createdAt }]] : [];
+    }));
+  }
+
+  /** AG3: an order's latest steps, oldest first. */
+  async orderSteps(producerId: string, orderCode: string, take: number): Promise<DeskStep[]> {
+    const rows = await this.db.agentStep.findMany({
+      where: { producerId, thread: { orderCode } }, orderBy: { createdAt: "desc" }, take,
+      select: { id: true, agent: true, action: true, brain: true, createdAt: true },
+    });
+    return rows.reverse().map(({ createdAt, ...s }) => ({ ...s, at: createdAt }));
+  }
+
+  /** AG3: the few order facts the card names: who, how many, what. */
+  async deskOrder(producerId: string, code: string): Promise<DeskOrder | null> {
+    const o = await this.db.order.findFirst({
+      where: { producerId, code },
+      select: { code: true, qty: true, status: true, buyer: { select: { business: true } }, product: { select: { name: true, nameHi: true } } },
+    });
+    return o ? { code: o.code, qty: o.qty, status: o.status, buyer: o.buyer?.business ?? null, product: o.product.name, productHi: o.product.nameHi } : null;
   }
 
   /** What the business sells, for matching a buyer's words to a product. */

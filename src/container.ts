@@ -54,6 +54,7 @@ import { ExpenseService } from "./modules/expenses/expense.service.js";
 import { BriefService } from "./modules/brief/brief.service.js";
 import { AgentRepository } from "./agents/agent.repository.js";
 import { AgentJournal } from "./agents/journal.js";
+import { AgentDeskService } from "./agents/agent-desk.service.js";
 import { ChainBrain, type AgentBrain } from "./agents/brain.js";
 import { KeyhopperBrain } from "./agents/keyhopper-brain.js";
 import { ClaudeBrain } from "./agents/claude-brain.js";
@@ -95,6 +96,8 @@ export type Container = {
   expenses: ExpenseService;
   brief: BriefService;
   agents: AgentRunner | null;
+  /** AG3: the agents at work, for the owner's home page (read-only; works whether or not this instance runs them). */
+  agentDesk: AgentDeskService;
   /** Who reads voice notes and translates: "claude+groq+rules", "groq+rules", "claude+rules" or "rules". */
   aiMode: string;
   uploadsDir: string;
@@ -161,6 +164,7 @@ export function buildContainer(env: Env, logger: Logger, clock: Clock = systemCl
   const agentBrain: AgentBrain = new ChainBrain(agentBrains.filter((b): b is NonNullable<typeof b> => b !== null));
   const agentRepo = new AgentRepository(prisma);
   const agentDeps = { repo: agentRepo, journal: new AgentJournal(agentRepo, logger), brain: agentBrain, repos, market, orders, quotes, stock, cluster, whatsapp: waSender, clock };
+  const agentDesk = new AgentDeskService(agentRepo, clock);
   const agentInbox = new AgentInboxRepository(prisma);
   const agents = env.SUTRA_AGENTS === "on"
     ? new AgentRunner(
@@ -186,5 +190,5 @@ export function buildContainer(env: Env, logger: Logger, clock: Clock = systemCl
 
   registerLowStockWatcher(bus, stock, repos.alerts);
 
-  return { env, logger, prisma, repos, uow, tokens, auth, stock, invoices, voice, khata, alerts, home, labour, inventory, onboarding, bills, gst, orders, catalog, capacity, market, prices, cluster, whatsapp, privacy, schemes, scale, expenses, brief, agents, uploadsDir, aiMode };
+  return { env, logger, prisma, repos, uow, tokens, auth, stock, invoices, voice, khata, alerts, home, labour, inventory, onboarding, bills, gst, orders, catalog, capacity, market, prices, cluster, whatsapp, privacy, schemes, scale, expenses, brief, agents, agentDesk, uploadsDir, aiMode };
 }
